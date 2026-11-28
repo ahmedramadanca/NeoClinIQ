@@ -42,8 +42,9 @@
 .nc-log .you{color:#FFE9A8}
 .nc-log .sys{color:#8FA8BF;font-style:italic}
 .nc-card{background:#0F2A4A;border:1px solid #2A5A8A;border-radius:12px;padding:16px 18px;margin:12px 0}
-.nc-tool input,.nc-tool select{background:#071426;color:#EAF2FA;border:1px solid #2A5A8A;border-radius:8px;padding:10px 12px;font-size:15px;margin:4px 8px 12px 0}
-.nc-tool label{font-size:14px;color:#A9BCD2}
+.nc-tool input,.nc-tool select{background:#071426;color:#EAF2FA;border:1px solid #2A5A8A;border-radius:8px;padding:10px 12px;font-size:15px;width:100%;box-sizing:border-box;margin:6px 0 14px}
+.nc-tool label{display:block;font-size:14px;color:#A9BCD2}
+.nc-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:2px 16px}
 .nc-tool table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
 .nc-tool th,.nc-tool td{border-bottom:1px solid #1E4066;padding:8px 10px;text-align:left}
 .nc-tool th{color:#FFC53D}
@@ -55,7 +56,7 @@
 
 <section class="hero"><h1>The 96-Day Plan Generator</h1><p>Tell us your exam date and how you can study. We will lay out the 161 NeoClinIQ chapters across your weeks — the same structure as the 96-Day MCQ Mastery Plan — in about ten seconds.</p></section>
 <section class="nc-tool"><h2>Build my plan</h2>
-<div>
+<div class="nc-fields">
 <label>Exam date<br><input type="date" id="pg-exam"></label>
 <label>Start date<br><input type="date" id="pg-start"></label>
 <label>Study days per week<br><select id="pg-days"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option></select></label>
