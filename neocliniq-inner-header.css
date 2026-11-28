@@ -6,23 +6,23 @@
 .nc-site-header .nc-brand img{display:block;width:auto!important;height:64px!important;max-width:min(240px,55vw)!important;object-fit:contain}
 .nc-site-header .nc-links{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap;background:none!important;border:0!important;padding:0!important;width:auto!important}
 .nc-site-header .nc-links a{display:inline-flex;align-items:center;min-height:38px;padding:8px 11px;border-radius:9px;color:#123c55!important;background:transparent!important;text-decoration:none!important;font-size:13px!important;font-weight:650!important;line-height:1.3!important;white-space:nowrap}
-.nc-site-header .nc-links a:hover,.nc-site-header .nc-links a[aria-current="page"]{background:#e8f6f6!important;color:#087d84!important}
-.nc-site-header .nc-links .nc-account{background:#087f89!important;color:white!important;padding:10px 15px}
-.nc-site-header .nc-links .nc-account:hover{background:#076971!important;color:white!important}
+.nc-site-header .nc-links a:hover,.nc-site-header .nc-links a[aria-current="page"]{background:#e8f6f6!important;color:#087e89!important}
+.nc-site-header .nc-links .nc-account{background:#087e89!important;color:white!important;padding:10px 15px}
+.nc-site-header .nc-links .nc-account:hover{background:#087f7c!important;color:white!important}
 .nc-site-header .nc-signout{margin-left:8px}
 @media(max-width:800px){.nc-site-header .nc-head-inner{padding:10px 16px;gap:9px}.nc-site-header .nc-brand img{height:52px!important}.nc-site-header .nc-links{width:100%!important;justify-content:flex-start;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px!important}.nc-site-header .nc-links a{font-size:12px!important;padding:8px 10px}}
 
 /* Unified dark navy / teal masthead, matching the NeoClinIQ launch homepage. */
-.nc-site-header{background:linear-gradient(110deg,#041827,#0a354a)!important;border-bottom:1px solid #25c7b399!important;color:#e7fffb!important;box-shadow:0 8px 26px #041b2920!important}
+.nc-site-header{background:#041b2d!important;border-bottom:1px solid #082d46!important;color:#e7fffb!important;box-shadow:0 8px 26px #041b2920!important}
 .nc-site-header .nc-links a{color:#e7fffb!important}
-.nc-site-header .nc-links a:hover,.nc-site-header .nc-links a[aria-current="page"]{background:#0c5763!important;color:#9af8e6!important}
-.nc-site-header .nc-links .nc-account{background:#078f87!important;color:#fff!important}
-.nc-site-header .nc-links .nc-account:hover{background:#0aa69c!important;color:#fff!important}
+.nc-site-header .nc-links a:hover,.nc-site-header .nc-links a[aria-current="page"]{background:#0c4b60!important;color:#65f2d9!important}
+.nc-site-header .nc-links .nc-account{background:#087e89!important;color:#fff!important}
+.nc-site-header .nc-links .nc-account:hover{background:#087f7c!important;color:#fff!important}
 
 /* Without JS all links stay visible; the mobile control is added only when ready. */
 .nc-site-header .nc-mobile-menu-toggle{display:none}
 @media(max-width:760px){
  .nc-site-header .nc-mobile-menu-toggle{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid #81c6c9;border-radius:9px;color:#e7fffb;background:#0c4b60;font:650 14px/1.3 system-ui,sans-serif;cursor:pointer}
- .nc-site-header .nc-mobile-menu-toggle:focus-visible{outline:2px solid #89f7de;outline-offset:3px}
+ .nc-site-header .nc-mobile-menu-toggle:focus-visible{outline:2px solid #65f2d9;outline-offset:3px}
  .nc-site-header .nc-global-nav[data-nc-mobile-collapsed="true"]{display:none!important}
 }
