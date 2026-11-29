@@ -8,12 +8,16 @@ def tokens(s):
 def scan(db,table,cols,order):
     offset=0
     while True:
-        rows=db.table(table).select(cols).order(order).range(offset,offset+199).execute().data
+        query=db.table(table).select(cols)
+        for column in order.split(","):
+            query=query.order(column)
+        rows=query.range(offset,offset+199).execute().data
         yield from rows
         if len(rows)<200:return
         offset+=200
 def main():
-    db=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    # Use the canonical project root, not a REST endpoint or a trailing path.
+    db=create_client("https://uxnqoglkqptnslsdowxn.supabase.co",os.environ["SUPABASE_SERVICE_ROLE_KEY"].strip())
     docs={r["id"]:r["title"] for r in scan(db,"original_reference_documents","id,title","id")}
     postings=defaultdict(list); passages=[]
     for r in scan(db,"original_reference_passages","document_id,passage_number,passage_text","document_id,passage_number"):
