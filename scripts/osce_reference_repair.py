@@ -49,9 +49,18 @@ def main():
                     result["candidates"].append({"source_id":r["document_id"],"title":docs[r["document_id"]],"passage_number":r["passage_number"],"matched_terms":sorted(q&ts),"review_status":"pending","display_authorized":False})
                 review=p["clinical_reference_review"]
                 result["existing_reference_review"]=review
-                leads=review if isinstance(review,list) else []
-                if isinstance(review,dict):
-                    leads=[v for k in ("references","reference_leads","sources") for v in (review.get(k) if isinstance(review.get(k),list) else [])]
+                def walk(value):
+                    if isinstance(value,dict):
+                        yield value
+                        for child in value.values():yield from walk(child)
+                    elif isinstance(value,list):
+                        for child in value:yield from walk(child)
+                leads=list(walk(review))
+                counts["review_objects"]+=len(leads)
+                for lead in leads:
+                    if "source_id" in lead:counts["review_objects_with_source_id"]+=1
+                    if "passage_number" in lead:counts["review_objects_with_passage_number"]+=1
+                    if str(lead.get("review_status","")).lower() in ("verified","approved"):counts["review_objects_marked_verified"]+=1
                 verified=[v for v in leads if isinstance(v,dict) and str(v.get("review_status","")).lower() in ("verified","approved") and (str(v.get("source_id")),str(v.get("passage_number"))) in indexed]
                 result["existing_verified_indexed"]=verified
                 counts["existing_verified_links"]+=len(verified)
@@ -61,6 +70,11 @@ def main():
                 result["status"]="pending_clinical_review" if result["candidates"] else "no_match"
             counts[result["status"]]+=1
             f.write(json.dumps(result,ensure_ascii=False)+"\n")
+    try:
+        public_links=list(scan(db,"osce_station_reference_links","case_key,profile_version,title,locator","case_key,profile_version,title"))
+        counts["existing_public_links_not_si"]=len(public_links)
+    except Exception as exc:
+        counts["public_link_scan_failed"]=1
     summary={"inventory":len(cases),"target":1600,"counts":dict(counts),"publication_allowed":False}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary))
