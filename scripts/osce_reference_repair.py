@@ -1,0 +1,52 @@
+"""Read-only SI Library candidate repair. Never grants clinical approval."""
+import os,json,re,math,heapq
+from collections import Counter,defaultdict
+from pathlib import Path
+from supabase import create_client
+def tokens(s):
+    return set(re.findall(r"[a-z][a-z0-9-]{2,}",s.lower()))-set("the and for with from that this patient case station have has are was were should would could clinical reference medication review".split())
+def scan(db,table,cols,order):
+    offset=0
+    while True:
+        rows=db.table(table).select(cols).order(order).range(offset,offset+199).execute().data
+        yield from rows
+        if len(rows)<200:return
+        offset+=200
+def main():
+    db=create_client(os.environ["SUPABASE_URL"],os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+    docs={r["id"]:r["title"] for r in scan(db,"original_reference_documents","id,title","id")}
+    postings=defaultdict(list); passages=[]
+    for r in scan(db,"original_reference_passages","document_id,passage_number,passage_text","document_id,passage_number"):
+        if r["document_id"] not in docs:continue
+        ts=tokens(r["passage_text"] or "")
+        if not ts:continue
+        idx=len(passages);passages.append((r,ts))
+        for t in ts:postings[t].append(idx)
+    profiles={r["case_key"]:r for r in scan(db,"osce_case_clinical_profiles","case_key,clinical_history,medications,encounter_script,examiner_checklist,clinical_reference_review,updated_at","case_key")}
+    cases=list(scan(db,"osce_generated_cases","case_key","case_key"))
+    out=Path("private-repair");out.mkdir(exist_ok=True)
+    counts=Counter()
+    with (out/"candidates.jsonl").open("w") as f:
+        for case in cases:
+            key=case["case_key"];p=profiles.get(key)
+            result={"case_key":key,"status":"missing_profile","candidates":[]}
+            if p:
+                result["profile_version"]=p["updated_at"]
+                q=tokens(json.dumps({k:p[k] for k in ("clinical_history","medications","encounter_script","examiner_checklist")}))
+                scores=Counter()
+                for t in q:
+                    ids=postings.get(t,[])
+                    if ids:
+                        w=math.log1p(len(passages)/len(ids))
+                        for i in ids:scores[i]+=w
+                for i,score in heapq.nlargest(8,scores.items(),key=lambda x:x[1]/math.sqrt(len(passages[x[0]][1]))):
+                    r,ts=passages[i]
+                    result["candidates"].append({"source_id":r["document_id"],"title":docs[r["document_id"]],"passage_number":r["passage_number"],"matched_terms":sorted(q&ts),"review_status":"pending","display_authorized":False})
+                result["existing_reference_review"]=p["clinical_reference_review"]
+                result["status"]="pending_clinical_review" if result["candidates"] else "no_match"
+            counts[result["status"]]+=1
+            f.write(json.dumps(result,ensure_ascii=False)+"\n")
+    summary={"inventory":len(cases),"target":1600,"counts":dict(counts),"publication_allowed":False}
+    (out/"summary.json").write_text(json.dumps(summary,indent=2))
+    print(json.dumps(summary))
+if __name__=="__main__":main()
