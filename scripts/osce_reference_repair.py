@@ -96,7 +96,11 @@ def main():
                                 if overlap:
                                     item["passages"].append({"source_id":r["document_id"],"passage_number":r["passage_number"],"title":docs[r["document_id"]],"matched_terms":sorted(overlap),"review_status":"pending","display_authorized":False,"match_basis":"authored_locator"})
                             if item["passages"]:item["status"]="locator_candidates"
-                            else:print("UNRESOLVED_SOURCE",key,sid,"indexed_passages",len(candidates),flush=True)
+                            else:
+                                print("UNRESOLVED_SOURCE",key,sid,"indexed_passages",len(candidates),flush=True)
+                                diagnostic={"case_key":key,"source_id":sid,"document_title":docs.get(ids[0]),"passage_lengths":[len(passages[i][0]["passage_text"] or "") for i in candidates],"authored_locator":{k:lead.get(k) for k in ("section","locator","page","title","source_title","topic")},"alternative_candidates":result["candidates"]}
+                                (out/"unresolved-diagnostic.json").write_text(json.dumps(diagnostic,indent=2))
+                                print("UNRESOLVED_METADATA",json.dumps({"case_key":key,"document_title":diagnostic["document_title"],"passage_lengths":diagnostic["passage_lengths"],"alternative_source_titles":[c["title"] for c in result["candidates"]]}),flush=True)
                     elif len(ids)>1:item["status"]="ambiguous_title"
                     counts["source_"+item["status"]]+=1
                     result["source_reconciliation"].append(item)
