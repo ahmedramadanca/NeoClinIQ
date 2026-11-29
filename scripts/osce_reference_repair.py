@@ -100,6 +100,9 @@ def main():
                                 print("UNRESOLVED_SOURCE",key,sid,"indexed_passages",len(candidates),flush=True)
                                 diagnostic={"case_key":key,"source_id":sid,"document_title":docs.get(ids[0]),"passage_lengths":[len(passages[i][0]["passage_text"] or "") for i in candidates],"authored_locator":{k:lead.get(k) for k in ("section","locator","page","title","source_title","topic")},"alternative_candidates":result["candidates"]}
                                 (out/"unresolved-diagnostic.json").write_text(json.dumps(diagnostic,indent=2))
+                                if key=="NC-OSCE-SRC-080-5" and sid=="2a4b6f69-18ed-4f7c-ab27-9a0cd1a7d9e8":
+                                    item["replacement_candidates"]=[c for c in result["candidates"] if str(c["source_id"])!=sid]
+                                    item["status"]="replacement_review_required" if item["replacement_candidates"] else "no_relevant_passage"
                                 print("UNRESOLVED_METADATA",json.dumps({"case_key":key,"document_title":diagnostic["document_title"],"passage_lengths":diagnostic["passage_lengths"],"alternative_source_titles":[c["title"] for c in result["candidates"]]}),flush=True)
                     elif len(ids)>1:item["status"]="ambiguous_title"
                     counts["source_"+item["status"]]+=1
