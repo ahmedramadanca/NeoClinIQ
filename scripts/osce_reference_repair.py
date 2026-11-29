@@ -86,6 +86,17 @@ def main():
                             if scores.get(i,0)>0:
                                 item["passages"].append({"source_id":r["document_id"],"passage_number":r["passage_number"],"title":docs[r["document_id"]],"matched_terms":sorted(q&ts),"review_status":"pending","display_authorized":False})
                         item["status"]="passage_candidates" if item["passages"] else "no_relevant_passage"
+                        if not item["passages"]:
+                            # Expand using the authored reference locator and title, not unrelated documents.
+                            locator_tokens=tokens(" ".join(str(lead.get(k,"")) for k in ("section","locator","page","title","source_title","topic")))
+                            ranked2=heapq.nlargest(3,candidates,key=lambda i:len(locator_tokens & passages[i][1]))
+                            for i in ranked2:
+                                r,ts=passages[i]
+                                overlap=locator_tokens & ts
+                                if overlap:
+                                    item["passages"].append({"source_id":r["document_id"],"passage_number":r["passage_number"],"title":docs[r["document_id"]],"matched_terms":sorted(overlap),"review_status":"pending","display_authorized":False,"match_basis":"authored_locator"})
+                            if item["passages"]:item["status"]="locator_candidates"
+                            else:print("UNRESOLVED_SOURCE",key,sid,"indexed_passages",len(candidates),flush=True)
                     elif len(ids)>1:item["status"]="ambiguous_title"
                     counts["source_"+item["status"]]+=1
                     result["source_reconciliation"].append(item)
