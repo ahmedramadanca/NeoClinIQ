@@ -135,6 +135,23 @@ def main():
     for row in queue:
         valid=bool(row["profile_version"]) and bool(row["candidates"]) and all((str(c["source_id"]),str(c["passage_number"])) in indexed for c in row["candidates"])
         counts["structurally_valid_records" if valid else "structural_failures"]+=1
+    # Local evidence triage: separate checklist support from history overlap.
+    lookup={(str(r["document_id"]),str(r["passage_number"])):ts for r,ts in passages}
+    with (out/"clinical-triage.jsonl").open("w") as report:
+        for row in queue:
+            p=profiles.get(row["case_key"],{})
+            checklist=tokens(json.dumps(p.get("examiner_checklist")))
+            history=tokens(json.dumps(p.get("clinical_history")))
+            meds=tokens(json.dumps(p.get("medications")))
+            evidence=[]
+            for c in row["candidates"]:
+                ts=lookup.get((str(c["source_id"]),str(c["passage_number"])),set())
+                overlap=[len(checklist&ts),len(history&ts),len(meds&ts)]
+                evidence.append({"source_id":c["source_id"],"passage_number":c["passage_number"],"checklist_overlap":overlap[0],"history_overlap":overlap[1],"medication_overlap":overlap[2],"review_status":"pending","display_authorized":False})
+            evidence.sort(key=lambda e:(e["checklist_overlap"],e["medication_overlap"],e["history_overlap"]),reverse=True)
+            priority="manual_priority" if not evidence or not evidence[0]["checklist_overlap"] or row["status"]=="replacement_review_required" else "review_required"
+            counts["triage_"+priority]+=1
+            report.write(json.dumps({"case_key":row["case_key"],"profile_version":row["profile_version"],"original_source_id":row["original_source_id"],"priority":priority,"evidence":evidence})+"\n")
     counts["queue_records"]=len(queue)
     counts["clinical_approvals_required"]=len(queue)
     counts["stations_in_queue"]=len({r["case_key"] for r in queue})
