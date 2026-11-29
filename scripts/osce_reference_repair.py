@@ -123,7 +123,11 @@ def main():
     with (out/"review-queue.jsonl").open("w") as target:
         for line in (out/"candidates.jsonl").open():
             record=json.loads(line)
-            for source in record.get("source_reconciliation",[]):
+            sources=record.get("source_reconciliation",[])
+            if not sources:
+                sources=[{"original_source_id":None,"status":"new_source_review_required","passages":record.get("candidates",[])}]
+                counts["new_station_queue_records"]+=1
+            for source in sources:
                 choices=source.get("passages") or source.get("replacement_candidates") or []
                 target.write(json.dumps({"case_key":record["case_key"],"profile_version":record.get("profile_version"),"original_source_id":source["original_source_id"],"status":source["status"],"candidates":[{"source_id":c["source_id"],"passage_number":c["passage_number"],"review_status":"pending","display_authorized":False} for c in choices],"intended_clients":["website","app"]})+"\n")
     # Validate referential integrity independently of clinical approval.
@@ -134,6 +138,7 @@ def main():
     counts["queue_records"]=len(queue)
     counts["clinical_approvals_required"]=len(queue)
     counts["stations_in_queue"]=len({r["case_key"] for r in queue})
+    counts["stations_missing_from_queue"]=len({c["case_key"] for c in cases}-{r["case_key"] for r in queue})
     summary={"inventory":len(cases),"target":1600,"counts":dict(counts),"publication_allowed":False}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary))
