@@ -32,4 +32,5 @@ jobs:
           path: |
             private-repair/summary.json
             private-repair/review-queue.jsonl
+            private-repair/clinical-triage.jsonl
           retention-days: 3
