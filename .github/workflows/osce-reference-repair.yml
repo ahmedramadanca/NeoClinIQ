@@ -28,6 +28,8 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       - uses: actions/upload-artifact@v4
         with:
-          name: repair-summary
-          path: private-repair/summary.json
+          name: repair-review-queue
+          path: |
+            private-repair/summary.json
+            private-repair/review-queue.jsonl
           retention-days: 3
