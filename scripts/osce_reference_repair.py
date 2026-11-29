@@ -119,6 +119,13 @@ def main():
         counts["existing_public_links_not_si"]=len(public_links)
     except Exception as exc:
         counts["public_link_scan_failed"]=1
+    # Export only identifiers and review flags, not clinical scripts or source text.
+    with (out/"review-queue.jsonl").open("w") as target:
+        for line in (out/"candidates.jsonl").open():
+            record=json.loads(line)
+            for source in record.get("source_reconciliation",[]):
+                choices=source.get("passages") or source.get("replacement_candidates") or []
+                target.write(json.dumps({"case_key":record["case_key"],"profile_version":record.get("profile_version"),"original_source_id":source["original_source_id"],"status":source["status"],"candidates":[{"source_id":c["source_id"],"passage_number":c["passage_number"],"review_status":"pending","display_authorized":False} for c in choices],"intended_clients":["website","app"]})+"\n")
     summary={"inventory":len(cases),"target":1600,"counts":dict(counts),"publication_allowed":False}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary))
