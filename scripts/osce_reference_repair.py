@@ -27,6 +27,10 @@ def main():
         idx=len(passages);passages.append((r,ts))
         for t in ts:postings[t].append(idx)
     indexed={(str(r["document_id"]),str(r["passage_number"])) for r,_ in passages}
+    by_doc=defaultdict(list)
+    for i,(r,ts) in enumerate(passages):by_doc[str(r["document_id"])].append(i)
+    normalized_titles=defaultdict(list)
+    for id,title in docs.items():normalized_titles[" ".join(sorted(tokens(title or "")))].append(str(id))
     profiles={r["case_key"]:r for r in scan(db,"osce_case_clinical_profiles","case_key,clinical_history,medications,encounter_script,examiner_checklist,clinical_reference_review,updated_at","case_key")}
     cases=list(scan(db,"osce_generated_cases","case_key","case_key"))
     out=Path("private-repair");out.mkdir(exist_ok=True)
@@ -63,6 +67,28 @@ def main():
                     if str(lead.get("review_status","")).lower() in ("verified","approved"):counts["review_objects_marked_verified"]+=1
                 verified=[v for v in leads if isinstance(v,dict) and str(v.get("review_status","")).lower() in ("verified","approved") and (str(v.get("source_id")),str(v.get("passage_number"))) in indexed]
                 result["existing_verified_indexed"]=verified
+                result["source_reconciliation"]=[]
+                for lead in leads:
+                    if "source_id" not in lead:continue
+                    sid=str(lead["source_id"])
+                    ids=[sid] if sid in by_doc else []
+                    method="exact_id"
+                    if not ids:
+                        title=lead.get("title") or lead.get("source_title") or ""
+                        ids=normalized_titles.get(" ".join(sorted(tokens(str(title)))),[]) if title else []
+                        method="normalized_title"
+                    item={"original_source_id":sid,"method":method,"status":"unresolved_source","passages":[]}
+                    if len(ids)==1:
+                        candidates=by_doc[ids[0]]
+                        ranked=heapq.nlargest(3,candidates,key=lambda i:scores.get(i,0)/math.sqrt(len(passages[i][1])))
+                        for i in ranked:
+                            r,ts=passages[i]
+                            if scores.get(i,0)>0:
+                                item["passages"].append({"source_id":r["document_id"],"passage_number":r["passage_number"],"title":docs[r["document_id"]],"matched_terms":sorted(q&ts),"review_status":"pending","display_authorized":False})
+                        item["status"]="passage_candidates" if item["passages"] else "no_relevant_passage"
+                    elif len(ids)>1:item["status"]="ambiguous_title"
+                    counts["source_"+item["status"]]+=1
+                    result["source_reconciliation"].append(item)
                 counts["existing_verified_links"]+=len(verified)
                 if verified:counts["stations_with_existing_verified_links"]+=1
                 for c in result["candidates"]:
