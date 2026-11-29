@@ -26,6 +26,7 @@ def main():
         if not ts:continue
         idx=len(passages);passages.append((r,ts))
         for t in ts:postings[t].append(idx)
+    indexed={(str(r["document_id"]),str(r["passage_number"])) for r,_ in passages}
     profiles={r["case_key"]:r for r in scan(db,"osce_case_clinical_profiles","case_key,clinical_history,medications,encounter_script,examiner_checklist,clinical_reference_review,updated_at","case_key")}
     cases=list(scan(db,"osce_generated_cases","case_key","case_key"))
     out=Path("private-repair");out.mkdir(exist_ok=True)
@@ -46,7 +47,17 @@ def main():
                 for i,score in heapq.nlargest(8,scores.items(),key=lambda x:x[1]/math.sqrt(len(passages[x[0]][1]))):
                     r,ts=passages[i]
                     result["candidates"].append({"source_id":r["document_id"],"title":docs[r["document_id"]],"passage_number":r["passage_number"],"matched_terms":sorted(q&ts),"review_status":"pending","display_authorized":False})
-                result["existing_reference_review"]=p["clinical_reference_review"]
+                review=p["clinical_reference_review"]
+                result["existing_reference_review"]=review
+                leads=review if isinstance(review,list) else []
+                if isinstance(review,dict):
+                    leads=[v for k in ("references","reference_leads","sources") for v in (review.get(k) if isinstance(review.get(k),list) else [])]
+                verified=[v for v in leads if isinstance(v,dict) and str(v.get("review_status","")).lower() in ("verified","approved") and (str(v.get("source_id")),str(v.get("passage_number"))) in indexed]
+                result["existing_verified_indexed"]=verified
+                counts["existing_verified_links"]+=len(verified)
+                if verified:counts["stations_with_existing_verified_links"]+=1
+                for c in result["candidates"]:
+                    c["existing_verified_match"]=any(str(v.get("source_id"))==str(c["source_id"]) and str(v.get("passage_number"))==str(c["passage_number"]) for v in verified)
                 result["status"]="pending_clinical_review" if result["candidates"] else "no_match"
             counts[result["status"]]+=1
             f.write(json.dumps(result,ensure_ascii=False)+"\n")
