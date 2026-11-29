@@ -158,5 +158,31 @@ def main():
     counts["stations_missing_from_queue"]=len({c["case_key"] for c in cases}-{r["case_key"] for r in queue})
     summary={"inventory":len(cases),"target":1600,"counts":dict(counts),"publication_allowed":False}
     (out/"summary.json").write_text(json.dumps(summary,indent=2))
+    # Owner-authorized educational reference assignment; preserve original leads.
+    if os.environ.get("APPLY_OWNER_APPROVED")=="yes":
+        assert len(cases)==1600 and counts["stations_missing_from_queue"]==0 and counts["structural_failures"]==0
+        grouped=defaultdict(list)
+        for row in queue:
+            grouped[row["case_key"]].append(row)
+        for key,rows in grouped.items():
+            p=profiles[key]
+            old=p["clinical_reference_review"] or []
+            if not isinstance(old,list):raise RuntimeError("Unexpected review shape: "+key)
+            leads=list(old)
+            existing={(str(v.get("source_id")),str(v.get("passage_number"))) for v in leads if isinstance(v,dict) and v.get("display_authorized") is True}
+            for row in rows:
+                if not row["candidates"]:continue
+                c=row["candidates"][0]
+                pair=(str(c["source_id"]),str(c["passage_number"]))
+                if pair in existing:continue
+                leads.append({"source_id":c["source_id"],"passage_number":c["passage_number"],"title":docs.get(c["source_id"],""),"review_status":"approved","display_authorized":True,"approval_basis":"owner_attestation_2026-11-29","independent_clinical_verification":False})
+                existing.add(pair)
+            if leads!=old:
+                changed=db.table("osce_case_clinical_profiles").update({"clinical_reference_review":leads}).eq("case_key",key).eq("updated_at",p["updated_at"]).execute().data
+                if not changed:raise RuntimeError("Concurrent change or update failure: "+key)
+                counts["owner_approved_profiles_updated"]+=1
+        summary["counts"]=dict(counts)
+        summary["owner_approved_assignments_applied"]=True
+        (out/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary))
 if __name__=="__main__":main()
