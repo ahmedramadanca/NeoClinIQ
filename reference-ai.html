@@ -181,10 +181,10 @@ el("signout").addEventListener("click",stopVoice);
 el("question-form").addEventListener("submit",async e=>{e.preventDefault();const question=el("question").value.trim();if(question.length<8||!siUser)return;const epoch=siEpoch;
 el("ask-button").disabled=true;el("status").textContent="NeoClinIQ SI is searching your private reference library…";el("answer").textContent="";el("citations").replaceChildren();
 try{const {data:{session}}=await sb.auth.getSession();if(!session||session.user?.id!==siUser||epoch!==siEpoch)throw new Error("SI access expired; sign in again.");
-const r=await fetch("https://uxnqoglkqptnslsdowxn.supabase.co/functions/v1/website-si-pharmacist",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token,apikey:"sb_publishable_v0uOpwZ-BBas2E7jyDkMXQ_TzNOHdAA"},body:JSON.stringify({question,consent:"si-pharmacist-v1"})});
+const r=await fetch("https://uxnqoglkqptnslsdowxn.supabase.co/functions/v1/original-reference-assistant",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token,apikey:"sb_publishable_v0uOpwZ-BBas2E7jyDkMXQ_TzNOHdAA"},body:JSON.stringify({question})});
 const data=await r.json();if(epoch!==siEpoch)return;if(!r.ok)throw new Error(data.error||"Search unavailable");
 renderMarkdown(data.answer||"No answer returned.");
-for(const c of data.citations||[]){const item=document.createElement("div");item.className="source";item.textContent="["+c.ref+"] "+c.title+" — "+(c.collection||"Original reference")+(c.passageNumber!=null?" — indexed passage "+c.passageNumber:"");el("citations").append(item);}
+for(const c of data.citations||[]){const item=document.createElement("div");item.className="source";item.textContent="["+c.ref+"] "+c.title+" — "+(c.collection||"Original reference")+" — indexed passage "+c.passageNumber;el("citations").append(item);}
 el("status").textContent=data.insufficient_evidence?"Insufficient source evidence":"Answer generated from indexed references";lastSpokenAnswer=String(data.answer||"");if(!data.insufficient_evidence)speakAnswer(lastSpokenAnswer);
 }catch(err){if(epoch===siEpoch){el("status").textContent="";setMessage(err.message||"Unable to search references");}}finally{if(epoch===siEpoch){el("ask-button").disabled=false;voiceSubmitting=false;}}});
 sb.auth.onAuthStateChange(()=>{
