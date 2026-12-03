@@ -205,9 +205,10 @@ Deno.serve(async (req) => {
       if (planError || !plan || typeof plan.price_id !== "string") {
         return json({error:"This MCQ plan is not yet available for purchase"},503);
       }
-      priceId = plan.price_id;
+      const mcqPriceId: string = plan.price_id;
+      priceId = mcqPriceId;
       baseAmount = plan.amount_cents;
-      const lookup = await fetch("https://api.stripe.com/v1/prices/" + encodeURIComponent(priceId), {
+      const lookup = await fetch("https://api.stripe.com/v1/prices/" + encodeURIComponent(mcqPriceId), {
         headers: {Authorization: "Bearer " + STRIPE_KEY},
         signal: AbortSignal.timeout(10000),
       });
