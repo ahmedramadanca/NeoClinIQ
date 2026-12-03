@@ -52,6 +52,10 @@
 <h2 id="mcq-plans-heading">PEBC MCQ website plans</h2><p>Four calendar months each. Simulator and Ultimate include <strong>5,000 practice questions across the question bank and mocks</strong>. <a href="/mcq-plans/#feature-comparison">Compare all three plans side by side</a>.</p>
 <div id="mcq-access" class="status warn" aria-live="polite">Sign in to review access.</div>
 <p id="mcq-checkout-status" class="muted mcq-plan-context" role="status">Sign in to check available enrolment options.</p>
+<div class="mcq-detail-row" id="mcq-promotion" hidden>
+<label for="mcq-promotion-code">Promotional code (optional)</label>
+<input id="mcq-promotion-code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false">
+</div>
 <div class="mcq-plans-grid" aria-label="MCQ plan selection">
 <article class="mcq-plan"><p class="mcq-plan-card-label">Exam practice</p><h3>MCQ Simulator</h3><p class="price">C$700 <small>CAD · 4 months</small></p><p class="mcq-plan-context">One optional four-month extension: <strong>C$350</strong>.</p><ul><li>MCQ Question Bank</li><li>21 timed practice mocks</li><li>Review flagged and incorrect answers</li></ul><button type="button" class="btn" data-mcq-checkout="simulator" hidden disabled>Continue with Simulator</button></article>
 <article class="mcq-plan"><p class="mcq-plan-card-label">Clinical study</p><h3>MCQ SI Super Intelligence Ultra</h3><p class="price">C$1,300 <small>CAD · 4 months</small></p><p class="mcq-plan-context">One optional four-month extension: <strong>C$650</strong>.</p><ul><li>SI Super Intelligence</li><li>14-module MCQ Library</li><li>96-Day MCQ Mastery Plan</li></ul><button type="button" class="btn" data-mcq-checkout="ultra" hidden disabled>Continue with Ultra</button></article>
@@ -64,7 +68,7 @@
 </section>
 </section>
 <div class="grid">
-<section class="panel"><h2>PEBC OSCE</h2><div class="price">C$1,800 <small>initial / 16 weeks</small></div><p>One optional 4-month extension: C$900. Extend before expiry or within 42 days afterward. The grace period does not provide learning access.</p><div id="osce-access" class="status warn">Sign in to review access.</div><div class="buttons"><button id="osce-initial" class="btn" disabled>Purchase OSCE</button><button id="osce-extension" class="btn secondary" disabled>Extend OSCE</button></div></section>
+<section class="panel"><h2>PEBC OSCE</h2><div class="price">C$1,800 <small>initial / 16 weeks</small></div><p>One optional 4-month extension: C$900. Extend before expiry or within 42 days afterward. The grace period does not provide learning access.</p><div id="osce-access" class="status warn">Sign in to review access.</div><div class="buttons"><div id="osce-promotion" hidden><label for="osce-promotion-code">Promotional code (optional)</label> <input id="osce-promotion-code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><button id="osce-initial" class="btn" disabled>Purchase OSCE</button><button id="osce-extension" class="btn secondary" disabled>Extend OSCE</button></div></section>
 </div>
 <section class="panel"><h2>SI OSCE Tutor</h2><p>Use your active OSCE subscription to open the Practice Case Library for timed AI roleplay, a fictional pharmacy profile where available, and formative feedback. The separate scripted sample is self-assessed.</p><a class="btn secondary" href="/osce-simulator.html">Open SI OSCE Tutor</a></section><section class="panel"><h2>OSCE learning resources</h2><p>Access protected OSCE stations, counselling materials, videos and PDFs with an active OSCE enrolment.</p><a class="btn secondary" href="/osce-library.html">Open OSCE resource library</a><p class="muted">The library only displays published materials and checks OSCE access on every request.</p></section><section class="panel hidden" id="mcq-study-card"><h2>MCQ clinical study</h2><p>Open the learning tools included in your active website plan.</p><div class="buttons">
 <a class="btn secondary" id="mcq-library-link" data-mcq-capability="library" href="/mcq-library.html" hidden>Open the 14-module MCQ Library</a>
@@ -157,6 +161,8 @@ function render(){
   }
   const canBuy=!!(CONFIG.LIVE_CHECKOUT_ENABLED&&session&&entitlements&&!checkoutPending);
   if(p==="osce"){
+   $("osce-promotion").hidden=!(CONFIG.LIVE_CHECKOUT_ENABLED&&session&&entitlements&&!isActive(e));
+   $("osce-promotion-code").disabled=checkoutPending;
    $("osce-initial").disabled=!(canBuy&&!isActive(e));
    $("osce-extension").disabled=!(canBuy&&extension);
   }
@@ -182,6 +188,8 @@ function render(){
   const allowed=!!(CONFIG.LIVE_CHECKOUT_ENABLED&&session&&entitlements&&tierCanCheckout(entitlements,button.dataset.mcqCheckout));
   button.hidden=!allowed;button.disabled=!allowed||checkoutPending;
  }
+ $("mcq-promotion").hidden=!mcqButtons.some(button=>!button.hidden);
+ $("mcq-promotion-code").disabled=checkoutPending;
  const message=$("mcq-checkout-status");
  if(!session)message.textContent="Sign in to check available enrolment options.";
  else if(!entitlements)message.textContent="Checking checkout availability…";
@@ -409,6 +417,10 @@ async function checkout(program,purchase_type,tier){
  try{
   const selection={program,purchaseType:purchase_type};
   if(program==="mcq")selection.tier=tier;
+  if(purchase_type==="initial"){
+   const promotionCode=$(program+"-promotion-code").value.trim();
+   if(promotionCode)selection.promotionCode=promotionCode;
+  }
   const r=await fetch(CONFIG.CHECKOUT_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+active.access_token,apikey:CONFIG.SUPABASE_PUBLISHABLE_KEY},body:JSON.stringify(selection),cache:"no-store"});
   const data=await r.json();if(!r.ok)throw Error(data.error||"Checkout unavailable");
   if(check!==accessCheck||session?.user?.id!==active.user.id)return;
