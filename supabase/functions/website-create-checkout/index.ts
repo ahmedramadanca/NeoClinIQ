@@ -23,13 +23,34 @@ const neo15 = STRIPE_TEST_MODE
   }
   : LIVE_NEO15_PROMOTION;
 
-async function stripeGet(path: string) {
-  const response = await fetch("https://api.stripe.com/v1" + path, {
+async function stripeLookup(path: string) {
+  return await fetch("https://api.stripe.com/v1" + path, {
     headers: { Authorization: "Bearer " + STRIPE_KEY },
     signal: AbortSignal.timeout(10000),
   });
+}
+
+async function stripeGet(path: string) {
+  const response = await stripeLookup(path);
   if (!response.ok) throw Error("Stripe lookup failed: " + response.status);
   return await response.json();
+}
+
+async function verifyNeo15Availability(nowSeconds: number) {
+  const [promotion, coupon] = await Promise.all([
+    stripeLookup("/promotion_codes/" + encodeURIComponent(neo15.id)),
+    stripeLookup("/coupons/" + encodeURIComponent(neo15.coupon)),
+  ]);
+
+  if ([promotion, coupon].some((response) => !response.ok && response.status !== 403)) {
+    throw Error("Stripe promotion availability lookup failed");
+  }
+  if (!promotion.ok || !coupon.ok) {
+    // A restricted Checkout key can lack access to direct promotion lookups.
+    // Stripe Checkout validates the fixed code, its expiry and its redemption cap when applying it.
+    return true;
+  }
+  return neo15Available(await promotion.json(), await coupon.json(), neo15, !STRIPE_TEST_MODE, nowSeconds);
 }
 
 function validCheckoutUrl(url: unknown): url is string {
@@ -232,11 +253,7 @@ Deno.serve(async (req) => {
       if (!neo15.id || !neo15.coupon || neo15Amount(baseAmount) === null) {
         return json({ error: "NEO15 is unavailable for this plan." }, 503);
       }
-      const [stripePromotion, coupon] = await Promise.all([
-        stripeGet("/promotion_codes/" + encodeURIComponent(neo15.id)),
-        stripeGet("/coupons/" + encodeURIComponent(neo15.coupon)),
-      ]);
-      if (!neo15Available(stripePromotion, coupon, neo15, !STRIPE_TEST_MODE, Math.floor(Date.now() / 1000))) {
+      if (!await verifyNeo15Availability(Math.floor(Date.now() / 1000))) {
         return json({ error: "NEO15 is no longer available." }, 409);
       }
 
