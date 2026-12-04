@@ -54,7 +54,7 @@ globalThis.makeMock=()=>({
     return q;
   }
 });
-globalThis.fetch=async (url,options)=>{providerCalls++;assert.equal(url,"https://api.openai.com/v1/chat/completions");requestBody=JSON.parse(options.body);return providerImpl?providerImpl():new Response(JSON.stringify({choices:[{message:{content:"Fictional patient response"}}]}),{status:200});};
+globalThis.fetch=async (url,options)=>{if(url==="https://api.openai.com/v1/audio/speech")return new Response(new Uint8Array([0]));providerCalls++;assert.equal(url,"https://api.openai.com/v1/chat/completions");requestBody=JSON.parse(options.body);return providerImpl?providerImpl():new Response(JSON.stringify({choices:[{message:{content:"Fictional patient response"}}]}),{status:200});};
 await import(pathToFileURL(temp+"/mock.mts").href);
 async function run(mode,body={},token="test"){
   const r=await handler(new Request("https://example.invalid",{method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify({mode,caseId,...body})}));
@@ -107,9 +107,11 @@ providerImpl=()=>{access=false;return new Response(JSON.stringify({choices:[{mes
 assert.equal((await run("reply",{...opts,utterance:"Revocation test"}))[0],403);assert.equal(session.pending_reply_at,null);access=true;providerImpl=null;
 providerImpl=()=>{active=false;return new Response(JSON.stringify({choices:[{message:{content:"Do not return withdrawn case"}}]}),{status:200});};
 assert.equal((await run("reply",{...opts,utterance:"Publication withdrawal test"}))[0],409);active=true;providerImpl=null;
-session.entered_at=new Date(Date.now()-421000).toISOString();
+// Requests arriving after the seven-minute encounter and its 15-second transport grace are rejected.
+session.entered_at=new Date(Date.now()-436000).toISOString();
 assert.equal((await run("reply",{...opts,utterance:"Expired request"}))[0],409);
+providerImpl=()=>Response.json({choices:[{message:{content:JSON.stringify({criteria:[{name:"CLINICIAN_ONLY_RUBRIC",earned:3}]})}}]});
 const [reviewStatus,review]=await run("assess",opts);assert.equal(reviewStatus,200);assert.equal(review.sourceVerification,"pending");
-assert.equal(review.selfAssessment[0].name,"CLINICIAN_ONLY_RUBRIC");assert.equal(session,null);
+assert.equal(review.report.criteria[0].name,"CLINICIAN_ONLY_RUBRIC");assert.equal(review.report.score,3);assert.equal(session,null);
 assert.equal((await run("reply",{...opts,utterance:"Closed request"}))[0],409);
 console.log("Passed owner-practice endpoint: explicit publication and freshness, paid access, server history, timed disclosure, prompt minimization, provider errors, concurrent replies, revocation, expiry and session cleanup.");
