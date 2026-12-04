@@ -6,7 +6,7 @@ export const LIVE_NEO15_PROMOTION = {
 export const NEO15_MAX_REDEMPTIONS = 372;
 export const CHECKOUT_HOLD_SECONDS = 35 * 60;
 
-const eligibleSubtotals = new Set([70000, 130000, 180000]);
+const eligibleSubtotals = new Set([70000, 100000, 130000, 180000]);
 
 export function neo15Amount(subtotal: number) {
   return eligibleSubtotals.has(subtotal) ? subtotal * 85 / 100 : null;

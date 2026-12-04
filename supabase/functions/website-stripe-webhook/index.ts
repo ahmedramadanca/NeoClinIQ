@@ -239,7 +239,7 @@ async function handleCheckout(e: StripeEvent) {
   const enrollmentPaymentId=m.mcq_enrollment_payment_id;
   const paidEventSeconds=e.created;
   if (tier !== undefined && (program !== "mcq" || !["initial","extension"].includes(purchaseType) ||
-    !["simulator","ultra","ultimate"].includes(tier) || s.client_reference_id !== userId ||
+    !["simulator","executive","ultra","ultimate"].includes(tier) || s.client_reference_id !== userId ||
     (purchaseType==="initial" && enrollmentPaymentId!==undefined) ||
     (purchaseType==="extension" && (typeof enrollmentPaymentId!=="string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(enrollmentPaymentId) ||
@@ -539,7 +539,7 @@ async function handleFinancial(e: StripeEvent) {
     const tier = m.mcq_tier;
     if (intent.id===intentId && intent.livemode===e.livemode && m.platform==="website" &&
       typeof m.user_id==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(m.user_id) &&
-      ["simulator","ultra","ultimate"].includes(tier) && ["initial","extension"].includes(m.purchase_type)) {
+      ["simulator","executive","ultra","ultimate"].includes(tier) && ["initial","extension"].includes(m.purchase_type)) {
       const config = await rpc("website_mcq_tier_price", {
         p_tier:tier,p_purchase_type:m.purchase_type,p_price_id:m.price_id,p_livemode:e.livemode,p_for_checkout:false,
       });

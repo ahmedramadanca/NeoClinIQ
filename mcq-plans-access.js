@@ -1,9 +1,10 @@
 export const MCQ_TIERS=Object.freeze({
   simulator:Object.freeze({label:'MCQ Simulator',cad:700,extensionCad:350}),
+  executive:Object.freeze({label:'MCQ SI Executive',cad:1000,extensionCad:500}),
   ultra:Object.freeze({label:'MCQ SI Super Intelligence Ultra',cad:1300,extensionCad:650}),
   ultimate:Object.freeze({label:'MCQ SI Super Intelligence Ultimate',cad:1800,extensionCad:900})
 });
-export const MCQ_CAPABILITIES=Object.freeze(['question_bank','mock_exams','si','library','mastery']);
+export const MCQ_CAPABILITIES=Object.freeze(['question_bank','mock_exams','si','library','mastery','executive_library','executive_questions']);
 export function isWebsiteActive(row, now=Date.now()){
   return row?.active===true&&Number.isFinite(Date.parse(row.expires_at))&&Date.parse(row.expires_at)>now;
 }
@@ -20,7 +21,7 @@ export function canUseMcq(row, capability, now=Date.now()){
   // features to new tiers when a server response is empty or incomplete.
   if(Object.prototype.hasOwnProperty.call(row,'capabilities'))return row.capabilities?.[capability]===true;
   // Before rollout the existing server did not identify tiers/capabilities.
-  return isLegacyMcq(row)&&(row.expires_at!==null||capability==="si");
+  return isLegacyMcq(row)&&!capability.startsWith("executive_")&&(row.expires_at!==null||capability==="si");
 }
 export function canUseWebsiteSI(entitlements,now=Date.now()){
   if(typeof entitlements?.capabilities?.si==='boolean')return entitlements.capabilities.si;

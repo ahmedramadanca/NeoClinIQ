@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
     const purchaseType = body?.purchaseType as PurchaseType;
     const tier = body?.tier;
     if (tier !== undefined &&
-      (program !== "mcq" || !["initial","extension"].includes(purchaseType) || !["simulator","ultra","ultimate"].includes(tier))) {
+      (program !== "mcq" || !["initial","extension"].includes(purchaseType) || !["simulator","executive","ultra","ultimate"].includes(tier))) {
       return json({ error: "Invalid MCQ plan" }, 400);
     }
 

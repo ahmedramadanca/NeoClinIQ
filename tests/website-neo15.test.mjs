@@ -15,9 +15,9 @@ const promotion = {
   max_redemptions: 372, times_redeemed: 371, promotion: { coupon: ids.coupon },
 };
 
-test("computes the four CAD plan amounts from the verified subtotal", () => {
-  assert.deepEqual([70000, 130000, 180000, 180000].map(neo15Amount), [59500, 110500, 153000, 153000]);
-  assert.deepEqual([35000, 65000, 90000, 150000].map(neo15Amount), [null, null, null, null]);
+test("computes the five CAD plan amounts from the verified subtotal", () => {
+  assert.deepEqual([70000, 100000, 130000, 180000, 180000].map(neo15Amount), [59500, 85000, 110500, 153000, 153000]);
+  assert.deepEqual([35000, 50000, 65000, 90000, 150000].map(neo15Amount), [null, null, null, null, null]);
 });
 
 test("rejects invalid, expired, exhausted, wrong-mode and wrong-coupon offers", () => {
