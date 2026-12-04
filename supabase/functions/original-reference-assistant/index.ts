@@ -29,7 +29,7 @@ Deno.serve(async(req)=>{
   }
  }
  const body=await req.json().catch(()=>({}));
- const question=typeof body.question==="string"?body.question.trim():"";
+ const question:string=typeof body.question==="string"?body.question.trim():"";
  if(question.length<8||question.length>3000)return respond({error:"Question must be 8-3000 characters"},400);
  // User-facing cap is 30/hour; apply only after a valid question and authorization.
  // Admin identities are established exclusively through server-controlled app_metadata.

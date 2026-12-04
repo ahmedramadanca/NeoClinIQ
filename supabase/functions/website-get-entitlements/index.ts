@@ -155,11 +155,9 @@ Deno.serve(async (req) => {
     };
 
     for (const record of data || []) {
-      if (
-        record.program === "mcq" ||
-        record.program === "osce"
-      ) {
-        result[record.program] = {
+      const program: unknown = record.program;
+      if (program === "mcq" || program === "osce") {
+        result[program] = {
           active: record.active === true,
           expires_at: record.expires_at,
           extension_used:

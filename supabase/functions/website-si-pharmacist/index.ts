@@ -124,7 +124,7 @@ Deno.serve(async(req)=>{
      typeof draft.insufficient_evidence!=='boolean'||!Array.isArray(draft.cited_refs)){
    diagnostic('DRAFT_RESPONSE_INVALID');return respond({error:'Answer generation unavailable'},502);
   }
-  const declared=[...new Set(draft.cited_refs.map(Number))];
+  const declared=[...new Set<number>(draft.cited_refs.map(Number))];
   if(declared.some(ref=>!Number.isSafeInteger(ref)||ref<1||ref>evidence.length)){
    diagnostic('DRAFT_CITATIONS_INVALID',{declared_refs:declared.length});return respond({error:'Answer generation unavailable'},502);
   }
