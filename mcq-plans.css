@@ -1,4 +1,4 @@
-.mcq-plans-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; margin:1rem 0}
+.mcq-plans-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin:1rem 0}
 .mcq-plan {display:flex; flex-direction:column; min-width:0; padding:1rem; border:1px solid #c6dae1; border-radius:1rem; background:#fff; color:#183a52}
 .mcq-plan h2,.mcq-plan h3 {font-size:1.125rem; line-height:1.3; margin:.35rem 0}
 .mcq-plan .price {margin:.45rem 0 .2rem; font-size:clamp(1.55rem,3vw,2.1rem); font-weight:750; color:#082e50}
@@ -12,6 +12,7 @@
 .mcq-plan-context {font-size:.9rem; color:#426276}
 .mcq-plan-card-label {margin:0; font-size:.75rem; font-weight:750; color:#086b73; text-transform:uppercase; letter-spacing:.07em}
 @media(max-width:1050px){ .mcq-plan .btn {white-space:normal} }
+@media(max-width:1100px){ .mcq-plans-grid {grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media(max-width:760px){ .mcq-plans-grid { grid-template-columns:1fr } }
 
 .mcq-plan.mcq-plan-best {border:2px solid #078d92;background:#f2fcfb}

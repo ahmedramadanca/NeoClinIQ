@@ -26,6 +26,7 @@
         if (course) course.after(link); else mcq.prepend(link);
       }
     }
+    add(findGroup('PEBC MCQ'), '/mcq-si-executive/', 'MCQ SI Executive');
     add(findGroup('PEBC OSCE'), '/osce-simulator.html', 'Open SI OSCE Tutor');
     if (!nav.querySelector('a[href="/mentorship.html"]')) {
       const a = document.createElement('a'); a.href = '/mentorship.html'; a.textContent = 'Mentorship';
