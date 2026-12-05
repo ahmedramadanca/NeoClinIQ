@@ -1,10 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-// NeoClinIQ: authenticated learning metadata and private Google Drive delivery.
+// NeoClinIQ: authenticated learning metadata and private media delivery.
 // Deploy as Supabase Edge Function: learning-access.
 // The existing google-drive-import function is not modified.
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+// Only the designated staging project may look up test-mode commerce state.
+const STRIPE_TEST_MODE = supabaseUrl.replace(/\/$/, "") ===
+  "https://aflbijopgdiewczhtvzf.supabase.co" && Deno.env.get("WEBSITE_STRIPE_TEST_MODE") === "true";
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const clientId = Deno.env.get("GOOGLE_CLIENT_ID")!;
@@ -18,7 +21,8 @@ const allowedKinds = new Set([
   "pdf_infographics", "video", "quiz", "flashcards", "mind_map",
   "executive_report", "audio",
 ]);
-const driveKinds = new Set(["pdf_infographics", "video"]);
+const streamableKinds = new Set(["pdf_infographics", "video"]);
+const executivePdfBucket = "executive-learning";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const driveIdPattern = /^[A-Za-z0-9_-]{10,200}$/;
 const cors = {
@@ -75,7 +79,7 @@ function executiveChapter(number: unknown): number is number {
 
 async function executiveExpiry(userId: string): Promise<number | null> {
   const { data, error } = await adminClient.rpc("website_mcq_tier_state", {
-    p_user_id: userId, p_livemode: false,
+    p_user_id: userId, p_livemode: !STRIPE_TEST_MODE,
   });
   if (error) throw Error("Executive library access verification failed");
   if (data?.capabilities?.executive_library !== true) return null;
@@ -138,8 +142,12 @@ async function findPublishedMedia(assetId: string) {
     .select("id,kind,title,published,structured_content,chapter_number")
     .eq("id", assetId).eq("published", true).maybeSingle();
   if (error) throw new Error("Media lookup failed");
-  if (!data || !driveKinds.has(data.kind)) return null;
+  if (!data || !streamableKinds.has(data.kind)) return null;
   const sc = data.structured_content;
+  if (sc?.provider === "executive_storage") {
+    return data.chapter_number === 162 && data.kind === "pdf_infographics" &&
+      sc.mime_type === "application/pdf" ? data : null;
+  }
   if (!sc || sc.provider !== "google_drive" ||
       typeof sc.file_id !== "string" || !driveIdPattern.test(sc.file_id) ||
       !safeMime(data.kind, sc.mime_type)) return null;
@@ -149,19 +157,23 @@ async function streamMedia(asset: NonNullable<Awaited<ReturnType<typeof findPubl
   if (range && !/^bytes=\d*-\d*$/.test(range)) return respond({ error: "Invalid byte range" }, 416);
   const sc = asset.structured_content;
   const mime = safeMime(asset.kind, sc.mime_type)!;
-  const token = await getGoogleAccessToken();
+  const inStorage = sc.provider === "executive_storage";
+  const token = inStorage ? serviceKey : await getGoogleAccessToken();
   const requestHeaders = new Headers({ Authorization: `Bearer ${token}` });
+  if (inStorage) requestHeaders.set("apikey", serviceKey);
   if (range) requestHeaders.set("Range", range);
-  const upstream = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sc.file_id)}?alt=media`, {
-    method: "GET", headers: requestHeaders,
-  });
+  // The private bucket and object path are fixed by the server and the validated asset UUID.
+  const source = inStorage
+    ? `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/authenticated/${executivePdfBucket}/${asset.id}.pdf`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(sc.file_id)}?alt=media`;
+  const upstream = await fetch(source, { headers: requestHeaders, redirect: inStorage ? "error" : "follow" });
   if (upstream.status === 403 || upstream.status === 404) {
     await upstream.body?.cancel();
-    return respond({ error: "Drive resource unavailable" }, 404);
+    return respond({ error: "Resource unavailable" }, 404);
   }
   if (!upstream.ok && upstream.status !== 206 && upstream.status !== 416) {
     await upstream.body?.cancel();
-    console.error("Google Drive streaming failed", upstream.status);
+    console.error("Learning resource streaming failed", upstream.status);
     return respond({ error: "Resource delivery failed" }, 502);
   }
   const responseHeaders = new Headers({
@@ -186,8 +198,8 @@ Deno.serve(async (req) => {
       const assetId = url.searchParams.get("assetId");
       const expires = Number(url.searchParams.get("expires"));
       const sig = url.searchParams.get("sig") ?? "";
-       const scope = url.searchParams.get("scope") ?? "legacy";
-       if (scope !== "legacy" && scope !== "mcq" && scope !== "executive") return respond({ error: "Invalid media scope" }, 403);
+      const scope = url.searchParams.get("scope") ?? "legacy";
+      if (scope !== "legacy" && scope !== "mcq" && scope !== "executive") return respond({ error: "Invalid media scope" }, 403);
       const now = Date.now();
       if (!assetId || !uuidPattern.test(assetId) || !Number.isSafeInteger(expires) ||
           expires < now || expires > now + 2 * 60 * 60 * 1000 + 60_000 ||
@@ -305,11 +317,18 @@ Deno.serve(async (req) => {
       .eq("published", true)
       .maybeSingle();
     if (assetError) return respond({ error: "Unable to load resource" }, 500);
-    if (!asset || !driveKinds.has(asset.kind) || (scoped && !executiveChapter(asset.chapter_number))) {
+    if (!asset || !streamableKinds.has(asset.kind) || (scoped && !executiveChapter(asset.chapter_number))) {
       return respond({ error: "Resource not found" }, 404);
     }
 
     const sc = asset.structured_content;
+    if (sc?.provider === "executive_storage") {
+      if (asset.chapter_number !== 162 || asset.kind !== "pdf_infographics" || sc.mime_type !== "application/pdf") {
+        return respond({ error: "Resource not available for streaming" }, 404);
+      }
+      return await streamMedia(asset, req.headers.get("Range"));
+    }
+
     if (!sc || sc.provider !== "google_drive" ||
         typeof sc.file_id !== "string" || !driveIdPattern.test(sc.file_id)) {
       return respond({ error: "Resource not available for streaming" }, 404);
