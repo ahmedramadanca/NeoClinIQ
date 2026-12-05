@@ -68,9 +68,7 @@
 <button type="button" id="mcq-tier-extension-button" class="btn secondary" disabled>Extend your MCQ plan</button>
 </section>
 </section>
-<div class="grid">
-<section class="panel"><h2>PEBC OSCE</h2><div class="price">C$1,800 <small>initial / 16 weeks</small></div><p>One optional 4-month extension: C$900. Extend before expiry or within 42 days afterward. The grace period does not provide learning access.</p><div id="osce-access" class="status warn">Sign in to review access.</div><div class="buttons"><div id="osce-promotion" hidden><label for="osce-promotion-code">Promotional code (optional)</label> <input id="osce-promotion-code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><button id="osce-initial" class="btn" disabled>Purchase OSCE</button><button id="osce-extension" class="btn secondary" disabled>Extend OSCE</button></div></section>
-</div>
+<section class="panel mcq-plan" id="osce-plan" style="scroll-margin-top:6rem"><p class="mcq-plan-card-label">PEBC Part II · OSCE practice</p><h2>SI OSCE Tutor</h2><div class="price">C$1,800 <small>initial / 16 weeks</small></div><p>One optional 4-month extension: C$900. Extend before expiry or within 42 days afterward. The grace period does not provide learning access.</p><div id="osce-access" class="status warn">Sign in to review access.</div><div class="buttons"><div id="osce-promotion" hidden><label for="osce-promotion-code">Promotional code (optional)</label> <input id="osce-promotion-code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><a id="osce-signup" class="btn" href="/learning.html?plan=osce#account">Sign up for OSCE Tutor</a><button id="osce-initial" class="btn" hidden disabled>Continue with OSCE Tutor</button><button id="osce-extension" class="btn secondary" hidden disabled>Extend OSCE</button></div></section>
 <section class="panel"><h2>SI OSCE Tutor</h2><p>Use your active OSCE subscription to open the Practice Case Library for timed AI roleplay, a fictional pharmacy profile where available, and formative feedback. The separate scripted sample is self-assessed.</p><a class="btn secondary" href="/osce-simulator.html">Open SI OSCE Tutor</a></section><section class="panel"><h2>OSCE learning resources</h2><p>Access protected OSCE stations, counselling materials, videos and PDFs with an active OSCE enrolment.</p><a class="btn secondary" href="/osce-library.html">Open OSCE resource library</a><p class="muted">The library only displays published materials and checks OSCE access on every request.</p></section><section class="panel hidden" id="mcq-study-card"><h2>MCQ clinical study</h2><p>Open the learning tools included in your active website plan.</p><div class="buttons">
 <a class="btn secondary" data-mcq-capability="executive_library" href="/mcq-library.html" hidden>Open Executive study materials</a>
 <a class="btn secondary" data-mcq-capability="executive_questions" href="/mcq-question-bank.html" hidden>Open Executive practice questions</a>
@@ -110,7 +108,8 @@ let directRecoveryClient=null,directRecoveryUserId=null;
 let recoveryPhase=directRecovery?"direct":recoveryRequested&&!authCallbackError?"checking":"normal",recoveryUserId=null,recoveryBusy=false;
 const client=ready?createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_PUBLISHABLE_KEY):null;
 let session=null,entitlements=null,mockCheck=0,bankCheck=0,generatedCheck=0,accessCheck=0,checkoutPending=false;
-const pickedTier=tierForQuery();
+const pickedOsce=initialQuery.get("plan")==="osce";
+const pickedTier=pickedOsce?null:tierForQuery();
 let changingFor=null,changeBusy=false,emailResetBusy=false;
 const mcqButtons=[...document.querySelectorAll("[data-mcq-checkout]")];
 const money=value=>new Intl.NumberFormat("en-CA").format(value);
@@ -139,12 +138,16 @@ function render(){
  $("user-email").textContent=session?.user?.email||"";
  $("executive-signup").hidden=recovering||!!session;
  const selection=$("mcq-account-selection");
- selection.hidden=recovering||!pickedTier;
- $("mcq-account-continue").hidden=recovering||!pickedTier||!session;
- if(pickedTier){
+ const continuation=$("mcq-account-continue");
+ selection.hidden=recovering||!(pickedTier||pickedOsce);
+ continuation.hidden=recovering||!(pickedTier||pickedOsce)||!session;
+ continuation.href=pickedOsce?"#osce-plan":"#mcq-plans";
+ if(pickedOsce){
+  selection.textContent=session?"SI OSCE Tutor selected. Continue to your plan below.":"Selected: SI OSCE Tutor. Create an account or sign in to continue to checkout.";
+ }else if(pickedTier){
   selection.textContent=session?MCQ_TIERS[pickedTier].label+" selected. Review it under PEBC MCQ website plans below.":"Selected: "+MCQ_TIERS[pickedTier].label+". Create an account or sign in to continue to checkout.";
  }
- if(pickedTier&&location.hash==="#account") {
+ if((pickedTier||pickedOsce)&&location.hash==="#account") {
   $("signup").classList.remove("secondary");
   $("auth-form").querySelector('button[type="submit"]').classList.add("secondary");
  }
@@ -168,6 +171,9 @@ function render(){
   if(p==="osce"){
    $("osce-promotion").hidden=!(CONFIG.LIVE_CHECKOUT_ENABLED&&session&&entitlements&&!isActive(e));
    $("osce-promotion-code").disabled=checkoutPending;
+   $("osce-signup").hidden=recovering||!!session;
+   $("osce-initial").hidden=recovering||!session||!!(entitlements&&isActive(e));
+   $("osce-extension").hidden=recovering||!session||!extension;
    $("osce-initial").disabled=!(canBuy&&!isActive(e));
    $("osce-extension").disabled=!(canBuy&&extension);
   }
