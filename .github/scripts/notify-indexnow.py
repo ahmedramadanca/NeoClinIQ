@@ -78,6 +78,7 @@ def verify_live(origin, key, pages):
     with fetch(f"{origin}/robots.txt") as response:
         robots = RobotFileParser()
         robots.parse(response.read().decode().splitlines())
+        robots.modified()
     if not robots.can_fetch("bingbot", f"{origin}/{key}.txt"):
         raise ValueError("The verification token is blocked by robots.txt")
     with fetch(f"{origin}/sitemap.xml") as response:
