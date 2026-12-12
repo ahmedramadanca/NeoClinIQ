@@ -1,0 +1,21 @@
+name: Notify IndexNow after publication
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify live canonical pages and notify IndexNow
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          INDEXNOW_KEY: bfaaefeb18ca4f229663a97b09097d63
+        run: python3 .github/scripts/notify-indexnow.py "$BEFORE" "$AFTER" "$INDEXNOW_KEY"
