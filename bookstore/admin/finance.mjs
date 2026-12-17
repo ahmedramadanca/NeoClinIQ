@@ -2,7 +2,7 @@ const int=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
 const FIELDS=['list_price_cents','print_cost_cents','creator_revenue_cents','direct_contribution_cents'];
 export const cad=x=>new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD'}).format(x/100);
 export function validateLedger(data){
- if(data?.currency!=='CAD'||!Array.isArray(data.items)||![13,27].includes(data.items.length)||!data.totals)throw Error('Incomplete verified ledger.');
+ if(data?.currency!=='CAD'||!Array.isArray(data.items)||![13,27,29].includes(data.items.length)||!data.totals)throw Error('Incomplete verified ledger.');
  const totals=Object.fromEntries(FIELDS.map(k=>[k,0]));
  for(const [i,r] of data.items.entries()){
   const volume=i<13?i+1:i-12,series=i<13?'mcq':'osce';

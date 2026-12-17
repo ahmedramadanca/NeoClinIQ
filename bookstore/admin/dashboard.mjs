@@ -1,5 +1,5 @@
 import {STAGING_URL,STAGING_PUBLISHABLE_KEY} from '../lulu-public.mjs';
-import {cad,validateLedger,scenario,financialFields} from './finance.mjs?v=20261217-27';
+import {cad,validateLedger,scenario,financialFields} from './finance.mjs?v=20261217-29';
 const $=id=>document.getElementById(id);
 let ledger=null,autoLock=null,activeController=null,requestVersion=0;
 function status(message,kind='note'){$('status').textContent=message;$('status').className=kind}
@@ -19,12 +19,12 @@ function update(){
 }
 function display(data){
  ledger=validateLedger(data);
- if(ledger.items.length!==27)throw Error('Incomplete combined MCQ and OSCE catalogue.');
+ if(ledger.items.length!==29)throw Error('Incomplete combined MCQ and OSCE catalogue.');
  for(const r of ledger.items){const tr=document.createElement('tr');cell(tr,r.sku.split('-')[0].toUpperCase()+' '+r.volume+' · '+r.title,true);for(const k of financialFields)cell(tr,cad(r[k]));$('rows').append(tr)}
- const tr=document.createElement('tr');cell(tr,'All 27 volumes',true);for(const k of financialFields)cell(tr,cad(ledger.totals[k]));$('totals').append(tr);
+ const tr=document.createElement('tr');cell(tr,'All 29 volumes',true);for(const k of financialFields)cell(tr,cad(ledger.totals[k]));$('totals').append(tr);
  for(const [id,key] of [['retail','list_price_cents'],['print','print_cost_cents'],['creator','creator_revenue_cents']])$(id).textContent=cad(ledger.totals[key]);
  $('bundle').textContent=cad(ledger.bundle);$('verified').textContent='Verified Lulu project snapshot: '+ledger.items[0].verified_on+' · CAD · Session auto-locks after 10 minutes';
- $('product').append(new Option('Complete 27-volume set','bundle'));for(const r of ledger.items)$('product').append(new Option(r.sku.split('-')[0].toUpperCase()+' '+r.volume+' · '+r.title,r.sku));
+ $('product').append(new Option('Complete 29-volume set','bundle'));for(const r of ledger.items)$('product').append(new Option(r.sku.split('-')[0].toUpperCase()+' '+r.volume+' · '+r.title,r.sku));
  $('login-panel').hidden=true;$('dashboard').hidden=false;update();autoLock=setTimeout(()=>lock('Session expired. Sign in again.'),600000);
 }
 $('login').addEventListener('submit',async e=>{
@@ -35,7 +35,7 @@ $('login').addEventListener('submit',async e=>{
   const ar=await fetch(STAGING_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password}),cache:'no-store',signal});
   if(!ar.ok){const failure=await ar.json().catch(()=>({}));throw Error(ar.status===429?'Too many sign-in attempts. Wait before trying again.':failure.error_code==='invalid_credentials'?'Staging email or password is incorrect. Use the staging account, not the production or Supabase dashboard password. If needed, request a password reset through staging administrator support.':'Unable to sign in to staging. Please try again.');}
   const session=await ar.json();if(!session.access_token)throw Error('Sign-in failed.');
-  const rr=await fetch(STAGING_URL+'/functions/v1/website-bookstore-sandbox',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'catalog_costs_v2'}),cache:'no-store',signal});
+  const rr=await fetch(STAGING_URL+'/functions/v1/website-bookstore-sandbox',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'catalog_costs_v3'}),cache:'no-store',signal});
   if(!rr.ok)throw Error(rr.status===403?'This account is not authorized to view the financial ledger.':'Verified ledger unavailable. Please try again.');
   const data=await rr.json();if(version!==requestVersion)return;
   // No token / refresh token is persisted. Revoke the current auth session after fetching the ledger.

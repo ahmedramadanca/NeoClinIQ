@@ -203,6 +203,22 @@ export const publishedOSCE = [
     "projectId": "7k289w8",
     "url": "https://www.lulu.com/shop/ahmed-ramadan/neocliniq-pebc-qe-osce-disease-management-book-1416/paperback/product-7k289w8.html",
     "cover": "https://assets.lulu.com/cover_thumbs/7/k/7k289w8-front-shortedge-384.jpg"
+  },
+  {
+    "title": "Patient Counselling",
+    "price": 10809,
+    "version": 2,
+    "projectId": "zmqrke7",
+    "url": "https://www.lulu.com/shop/ahmed-ramadan/neocliniq-pebc-qe-osce-patient-counselling-book-1516/paperback/product-zmqrke7.html",
+    "cover": "https://assets.lulu.com/cover_thumbs/z/m/zmqrke7-front-shortedge-384.jpg"
+  },
+  {
+    "title": "Drug Interactions & Natural Products",
+    "price": 9445,
+    "version": 2,
+    "projectId": "65792k4",
+    "url": "https://www.lulu.com/shop/ahmed-ramadan/neocliniq-pebc-qe-osce-drug-interactions-natural-products-book-1616/paperback/product-65792k4.html",
+    "cover": "https://assets.lulu.com/cover_thumbs/6/5/65792k4-front-shortedge-384.jpg"
   }
 ];
 export const STAGING_URL="https://aflbijopgdiewczhtvzf.supabase.co";
