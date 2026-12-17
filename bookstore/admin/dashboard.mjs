@@ -33,15 +33,49 @@ $('login').addEventListener('submit',async e=>{
  activeController=new AbortController();const signal=activeController.signal;const timer=setTimeout(()=>activeController?.abort(),30000);
  try{
   const ar=await fetch(STAGING_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password}),cache:'no-store',signal});
-  if(!ar.ok){const failure=await ar.json().catch(()=>({}));throw Error(ar.status===429?'Too many sign-in attempts. Wait before trying again.':failure.error_code==='invalid_credentials'?'Staging email or password is incorrect. Use the staging account, not the production or Supabase dashboard password. If needed, request a password reset through staging administrator support.':'Unable to sign in to staging. Please try again.');}
+  if(!ar.ok){const failure=await ar.json().catch(()=>({}));throw Error(ar.status===429?'Too many sign-in attempts. Wait before trying again.':failure.error_code==='invalid_credentials'?'Staging email or password is incorrect. Use the staging account, not the production or Supabase dashboard password. Use the email sign-in link if you have forgotten your staging password.':'Unable to sign in to staging. Please try again.');}
   const session=await ar.json();if(!session.access_token)throw Error('Sign-in failed.');
-  const rr=await fetch(STAGING_URL+'/functions/v1/website-bookstore-sandbox',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action:'catalog_costs_v3'}),cache:'no-store',signal});
-  if(!rr.ok)throw Error(rr.status===403?'This account is not authorized to view the financial ledger.':'Verified ledger unavailable. Please try again.');
-  const data=await rr.json();if(version!==requestVersion)return;
-  // No token / refresh token is persisted. Revoke the current auth session after fetching the ledger.
-  fetch(STAGING_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token},cache:'no-store'}).catch(()=>{});
-  display(data);
+  await unlock(session.access_token,version,signal);
  }catch(err){if(version!==requestVersion)return;lock();status(err.name==='AbortError'?'Request timed out. Please try again.':err.message||'Unable to unlock dashboard.','error')}finally{clearTimeout(timer);if(version===requestVersion){activeController=null;$('signin').disabled=false;}}
 });
+async function unlock(token,version,signal){
+ try{
+ const rr=await fetch(STAGING_URL+'/functions/v1/website-bookstore-sandbox',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'catalog_costs_v3'}),cache:'no-store',signal});
+  if(!rr.ok)throw Error(rr.status===403?'This account is not authorized to view the financial ledger.':'Verified ledger unavailable. Please try again.');
+  const data=await rr.json();if(version!==requestVersion)return;
+  display(data);
+ }finally{
+  // Revoke the session after any authorization attempt; never persist tokens.
+  fetch(STAGING_URL+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,Authorization:'Bearer '+token},cache:'no-store'}).catch(()=>{});
+ }
+}
+let nextLinkAt=0;
+$('email-link').addEventListener('click',async()=>{
+ const email=$('email');if(!email.reportValidity()||Date.now()<nextLinkAt||$('signin').disabled)return;
+ $('email-link').disabled=true;nextLinkAt=Date.now()+60000;
+ try{
+  const redirect=location.origin+'/bookstore/admin/';
+  const r=await fetch(STAGING_URL+'/auth/v1/otp?redirect_to='+encodeURIComponent(redirect),{method:'POST',headers:{apikey:STAGING_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email.value.trim(),create_user:false}),cache:'no-store',signal:AbortSignal.timeout(30000)});
+  if(r.status===429)status('Too many email-link requests. Wait before retrying.','error');
+  else if(r.status>=500)status('Email delivery is unavailable. Try again later or use your staging password.','error');
+  else status('If this email is eligible, check your inbox for a one-time NeoClinIQ staging sign-in link. Open it to unlock the financial dashboard.');
+ }catch{status('Unable to request a sign-in link. Try again later.','error')}
+ finally{setTimeout(()=>$('email-link').disabled=false,Math.max(0,nextLinkAt-Date.now()));}
+});
+async function handleCallback(){
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const token=hash.get('access_token'),type=hash.get('type'),hasAuth=hash.has('access_token')||hash.has('refresh_token')||hash.has('error');
+ if(!hasAuth)return;
+ history.replaceState(null,'',location.pathname+location.search);
+ if(!token||type!=='magiclink'){status('Sign-in link was invalid or expired. Request a new link.','error');return;}
+ const version=++requestVersion;activeController=new AbortController();const signal=activeController.signal;
+ $('signin').disabled=true;status('Verifying administrator account…');
+ const timer=setTimeout(()=>activeController?.abort(),30000);
+ try{await unlock(token,version,signal);}
+ catch(err){if(version!==requestVersion)return;lock();status(err.name==='AbortError'?'Request timed out. Please request a new link.':err.message||'Unable to unlock dashboard.','error')}
+ finally{clearTimeout(timer);if(version===requestVersion){activeController=null;$('signin').disabled=false;}}
+}
 $('lock').addEventListener('click',()=>lock());for(const id of ['product','quantity','discount','shipping-cost','shipping-charge','fee-rate','fee-fixed','fulfilment'])$(id).addEventListener('input',update);
 window.addEventListener('pagehide',()=>lock());window.addEventListener('pageshow',e=>{if(e.persisted)lock()});
+
+handleCallback();
