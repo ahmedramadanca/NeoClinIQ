@@ -1,5 +1,5 @@
 import {STAGING_URL,STAGING_PUBLISHABLE_KEY} from '../lulu-public.mjs';
-import {cad,validateLedger,scenario,financialFields} from './finance.mjs';
+import {cad,validateLedger,scenario,financialFields} from './finance.mjs?v=20261217-27';
 const $=id=>document.getElementById(id);
 let ledger=null,autoLock=null,activeController=null,requestVersion=0;
 function status(message,kind='note'){$('status').textContent=message;$('status').className=kind}
