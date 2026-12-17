@@ -53,16 +53,25 @@ async function luluWebhook(req:Request){
  // Do not persist signed URLs or raw customer/print-job payloads.
  return json({received:true,status:current.status});
 }
+async function catalogCosts(){
+ const rows=await request(STAGING+"/rest/v1/bookstore_sandbox_catalog_costs?select=sku,volume,title,lulu_project_id,lulu_version,currency,list_price_cents,print_cost_cents,print_specification,public_product_url,verified_on&order=volume.asc",{headers:dbHeaders()});
+ must(Array.isArray(rows)&&rows.length===13,503,"Verified catalogue costs incomplete");
+ const items=rows.map((r:any,i:number)=>{must(r.volume===i+1&&r.sku==="mcq-"+(i+1)&&r.currency==="CAD"&&int(r.list_price_cents)&&int(r.print_cost_cents)&&r.list_price_cents>=r.print_cost_cents,503,"Invalid cost ledger");const profit=r.list_price_cents-r.print_cost_cents;const processing=Math.round(r.list_price_cents*.029)+30;return {...r,creator_revenue_cents:Math.round(profit*.8),direct_processing_cents:processing,direct_order_fee_cents:105,direct_contribution_cents:profit-processing-105}});
+ const totals=items.reduce((t:any,x:any)=>({list_price_cents:t.list_price_cents+x.list_price_cents,print_cost_cents:t.print_cost_cents+x.print_cost_cents,creator_revenue_cents:t.creator_revenue_cents+x.creator_revenue_cents,direct_contribution_cents:t.direct_contribution_cents+x.direct_contribution_cents}),{list_price_cents:0,print_cost_cents:0,creator_revenue_cents:0,direct_contribution_cents:0});
+ return json({mode:"sandbox",currency:"CAD",items,totals,direct_bundle_contribution_cents:totals.list_price_cents-totals.print_cost_cents-Math.round(totals.list_price_cents*.029)-30-105,assumptions:"Lulu retail list/print cost dashboard snapshot; creator revenue = 80% of price minus print cost; direct comparison uses domestic Stripe 2.9% + CA$0.30, CA$1.05 fulfillment per order, no taxes or shipping/fee on shipping. Direct API cost may differ; these are contribution estimates, not accounting profit."});
+}
 async function webhook(req:Request){const secret=E("BOOKSTORE_STRIPE_SANDBOX_WEBHOOK_SECRET");must(secret.startsWith("whsec_"),503,"Webhook not configured");const raw=await req.text(),header=req.headers.get("stripe-signature")||"";const parts=header.split(",").map(x=>x.split("="));const timestamp=parts.find(x=>x[0]==="t")?.[1]||"";must(/^\d+$/.test(timestamp)&&Math.abs(Date.now()/1000-Number(timestamp))<=300,400,"Invalid webhook timestamp");const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);let verified=false;for(const [,hex] of parts.filter(x=>x[0]==="v1")){if(/^[0-9a-f]{64}$/i.test(hex)&&await crypto.subtle.verify("HMAC",key,Uint8Array.from(hex.match(/../g)!,x=>parseInt(x,16)),new TextEncoder().encode(timestamp+"."+raw)))verified=true}must(verified,400,"Invalid webhook signature");const event=JSON.parse(raw);must(event.livemode===false,400,"Live event rejected");if(!["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed"].includes(event.type))return json({ignored:true});const eventSession=event.data?.object;const orderId=eventSession?.metadata?.bookstore_order_id;if(!uuid(orderId))return json({ignored:true});const o=await getOrder(orderId);must(o.stripe_session_id===eventSession.id,409,"Session mismatch");const s=await stripe("/checkout/sessions/"+encodeURIComponent(eventSession.id));must(s.livemode===false&&s.mode==="payment"&&s.currency==="cad"&&s.amount_total===o.total_cents&&s.metadata?.bookstore_order_id===o.id,409,"Payment mismatch");if(s.payment_status==="paid"){await advance(o.id,"checkout_created","paid")}else if(event.type==="checkout.session.async_payment_failed"){await advance(o.id,"checkout_created","payment_failed")}return json({received:true})}
 Deno.serve(async(req:Request)=>{
  try{
   must(E("SUPABASE_URL").replace(/\/$/,"")===STAGING,403,"Staging only");
   if(req.method==="OPTIONS")return json({},200);
-  must(req.method==="POST",405,"POST required");must(envReady(),503,"Bookstore sandbox disabled");must(E("SUPABASE_SERVICE_ROLE_KEY"),503,"Server configuration incomplete");
+  must(req.method==="POST",405,"POST required");must(E("SUPABASE_SERVICE_ROLE_KEY"),503,"Server configuration incomplete");
   const path=new URL(req.url).pathname;
-  if(path.endsWith("/lulu-webhook"))return await luluWebhook(req);
-  if(path.endsWith("/webhook"))return await webhook(req);
+  if(path.endsWith("/lulu-webhook")){must(envReady(),503,"Bookstore sandbox disabled");return await luluWebhook(req)}
+  if(path.endsWith("/webhook")){must(envReady(),503,"Bookstore sandbox disabled");return await webhook(req)}
   const u=await admin(req);const b=await req.json();must(b&&typeof b==="object",400,"Invalid request");
+  if(b.action==="catalog_costs")return await catalogCosts();
+  must(envReady(),503,"Bookstore sandbox disabled");
   if(b.action==="status")return json({mode:"sandbox",luluConfigured:!!(E("BOOKSTORE_LULU_SANDBOX_CLIENT_KEY")&&E("BOOKSTORE_LULU_SANDBOX_CLIENT_SECRET")),stripeConfigured:/^(rk|sk)_test_/.test(E("BOOKSTORE_STRIPE_SANDBOX_KEY")),approvedEditions:manifest().filter(e=>e.validated===true).length});
   if(b.action==="cover_dimensions"){const e=getEdition(b.sku);const p=await lulu("/cover-dimensions/","POST",{pod_package_id:e.pod_package_id,interior_page_count:e.page_count,unit:"inch"});return json({sku:e.sku,width:p.width,height:p.height,unit:p.unit,mode:"sandbox"})}
   if(b.action==="validate_interior"){const e=getEdition(b.sku);const p=await lulu("/validate-interior/","POST",{source_url:await signedUrl(e.interior_path),pod_package_id:e.pod_package_id});return json({sku:e.sku,...validationSummary(p),mode:"sandbox"})}
