@@ -32,6 +32,13 @@
       const a = document.createElement('a'); a.href = '/mentorship.html'; a.textContent = 'Mentorship';
       const about = findGroup('About'); if (about) about.before(a); else nav.append(a);
     }
+    if (!nav.querySelector('a[href="/bookstore/"]')) {
+      const bookstore = document.createElement('a');
+      bookstore.href = '/bookstore/'; bookstore.textContent = 'Bookstore';
+      const pricing = nav.querySelector(':scope > a[href="/mcq-plans/"]');
+      const account = nav.querySelector('.nc-global-enrol, .nc-account');
+      if (pricing) pricing.after(bookstore); else if (account) account.before(bookstore); else nav.append(bookstore);
+    }
     nav.querySelectorAll('a').forEach(a => {
       if (a.getAttribute('href') === location.pathname && !a.hash) a.setAttribute('aria-current','page');
     });
