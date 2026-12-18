@@ -27,7 +27,14 @@ Deno.serve(async req=>{
   const plans=await Promise.all(status.data.map(async(p:any)=>{
    if(!["grace_period","suspended"].includes(p.access_state)||!/^(sk|rk)_test_/.test(stripe))return p;
    const plan=await db.from("website_installment_plans").select("stripe_customer_id").eq("id",p.plan_id).eq("user_id",data.user.id).single();
-   const next=await db.from("website_installment_invoices").select("stripe_invoice_id,expected_cents").eq("plan_id",p.plan_id).is("paid_at",null).order("due_at").limit(1).maybeSingle();
+   const getDue=()=>db.from("website_installment_invoices").select("stripe_invoice_id,expected_cents,installment_number").eq("plan_id",p.plan_id).is("paid_at",null).order("due_at").limit(1).maybeSingle();
+   let next=await getDue();
+   if(!plan.error && !next.error && next.data?.installment_number===3 && !next.data.stripe_invoice_id && data.user.app_metadata?.installment_qa===true){
+    try{
+     const prepared=await fetch(projectUrl+"/functions/v1/website-installment-reconcile",{method:"POST",headers:{Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify({plan:p.plan_id}),signal:AbortSignal.timeout(15000)});
+     if(prepared.ok)next=await getDue();
+    }catch{ /* keep support fallback */ }
+   }
    if(plan.error||next.error||!next.data?.stripe_invoice_id||!/^in_[A-Za-z0-9]+$/.test(next.data.stripe_invoice_id))return p;
    try{
     const r=await fetch("https://api.stripe.com/v1/invoices/"+next.data.stripe_invoice_id,{headers:{Authorization:"Bearer "+stripe,"Stripe-Version":"2026-11-18.endive"}});
