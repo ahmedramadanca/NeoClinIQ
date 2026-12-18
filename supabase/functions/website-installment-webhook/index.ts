@@ -47,7 +47,11 @@ export async function handle(req:Request){
    }return json(200,"expiry_processed");
   }
   if(s.status!=="complete"||s.payment_status!=="paid")return json(200,"awaiting_payment");
-  if(p.enrollment_payment_id)return json(200,"already_activated");
+  if(p.enrollment_payment_id){
+   const receipt=await db.from("website_installment_event_receipts").upsert({stripe_event_id:e.id},{onConflict:"stripe_event_id",ignoreDuplicates:true});
+   if(receipt.error)throw Error("Event receipt unavailable");
+   return json(200,"already_activated");
+  }
   if(p.plan_status!=="pending")throw Error("Plan requires reconciliation");
   const reg=await db.from("website_installment_price_registry").select("*").eq("package_key",p.package_key).single();if(reg.error)throw Error("Missing registry");const r=reg.data;
   const amount=Math.floor(r.total_cents/3);
@@ -68,6 +72,8 @@ export async function handle(req:Request){
   if(schedule.livemode!==false||schedule.customer!==s.customer||schedule.end_behavior!=="cancel"||schedule.phases?.length!==2||schedule.phases[0].start_date!==start||schedule.phases[0].end_date!==second||schedule.phases[1].start_date!==second||schedule.phases[1].end_date!==end||schedule.phases[0].items?.[0]?.price!==r.base_price_id||schedule.phases[1].items?.[0]?.price!==r.final_price_id)throw Error("Schedule mismatch");
   const activated=await db.rpc("website_installment_activate",{p_id:pid,p_session:s.id,p_intent:pi.id,p_customer:s.customer,p_schedule:schedule.id,p_actual_price:line.price.id,p_amount:amount,p_paid_at:iso(c.created),p_due2:iso(start),p_due3:iso(second)});
   if(activated.error)throw Error("Activation requires reconciliation");
+  const receipt=await db.from("website_installment_event_receipts").upsert({stripe_event_id:e.id},{onConflict:"stripe_event_id",ignoreDuplicates:true});
+  if(receipt.error)throw Error("Event receipt unavailable");
   return json(200,"activated");
  }
  if(["invoice.paid","invoice.payment_failed"].includes(e.type)){
@@ -98,7 +104,23 @@ export async function handle(req:Request){
   const result=await db.rpc("website_installment_invoice_event",{p_id:pid,p_number:installment.installment_number,p_event:e.id,p_invoice:inv.id,p_amount:installment.expected_cents,p_paid_at:paidAt,p_intent:piId,p_subscription:sub});
   if(result.error)throw Error("Renewal requires reconciliation");return json(200,result.data);
  }
+ if(["charge.refunded","charge.dispute.created"].includes(e.type)){
+  const chargeId=e.type==="charge.refunded"?o?.id:o?.charge;
+  if(!id(chargeId,"ch_"))throw Error("Invalid charge");
+  const c=await stripe("/charges/"+chargeId);
+  if(c.livemode!==false||!id(c.payment_intent,"pi_")||!id(c.customer,"cus_"))return json(200,"unrelated");
+  if(e.type==="charge.refunded"&&!(c.amount_refunded>0))return json(200,"unrelated");
+  if(e.type==="charge.dispute.created"){
+   if(!id(o.id,"dp_"))throw Error("Invalid dispute");
+   const d=await stripe("/disputes/"+o.id);if(d.charge!==c.id||d.livemode!==false)throw Error("Dispute mismatch");
+  }
+  const result=await db.rpc("website_installment_risk_event",{p_event:e.id,p_intent:c.payment_intent,p_customer:c.customer,p_reason:e.type==="charge.refunded"?"refund":"dispute"});
+  if(result.error)throw Error("Risk reconciliation required");
+  return json(200,result.data);
+ }
  return json(200,"unrelated");
  }catch{return json(503,"reconciliation_required")}
 }
+
+
 Deno.serve(handle);
