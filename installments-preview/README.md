@@ -17,3 +17,10 @@ Initial website enrolments for MCQ Simulator C$700, Executive C$1000, Ultra C$13
 7. Run sandbox end-to-end via Stripe test clocks/payment scenarios and verify no fourth invoice, duplicate/out-of-order events, promotion behavior, payment restoration, refunds, tax behavior, emails, auth, mobile and desktop. Review Supabase advisor results and production rollback/feature flag. Deploy migration/functions and frontend only after all gates pass.
 
 Official references: https://docs.stripe.com/billing/subscriptions/subscription-schedules ; https://docs.stripe.com/billing/subscriptions/webhooks ; https://docs.stripe.com/billing/revenue-recovery ; https://supabase.com/docs/guides/database/postgres/row-level-security
+
+## Sandbox verification — December 18, 2026
+- Actual Stripe test-mode price catalog: eight recurring monthly prices under five existing staged products; all returned livemode=false and no existing prices were edited.
+- Successful synthetic Simulator payment: CAD 233.33 initially via test PaymentIntent, then CAD 233.33 and CAD 233.34 on two schedule phases. Stripe test clock advanced beyond final phase: schedule completed, exactly two renewal invoices, no fourth charge.
+- Separate synthetic Simulator failure/recovery: initial test payment succeeded; subsequent invoice remained open/unpaid at 73 hours; replacement test card recovered CAD 233.33. The database access policy separately produced grace_period immediately before the 72-hour deadline, suspended at deadline, active after recovery. This is not yet an end-to-end protected educational resource test.
+- Stage price registry, owner-scoped status RPC and authenticated status endpoint deployed. Unauthenticated request returned HTTP 401. No real customer records used. No live Stripe writes. Temporary QA endpoint disabled after test.
+- Twelve Node tests and prior eleven database checks passed; additional five registry/RPC checks passed. Staging checkout remains disabled; hosted Checkout, webhook-driven ledger, entitlement integration, dashboard binding, notification delivery, promotion/tax behavior and regression testing are outstanding. Do not merge this draft as production-ready.
