@@ -21,13 +21,16 @@ Deno.serve(async req=>{
  if(data.user.app_metadata?.installment_qa!==true)return json({error:"Not available"},403);
  const db=createClient(URL,service,{auth:{persistSession:false,autoRefreshToken:false}});
  try{
- const args=await req.json();
- if(!["simulator","executive","ultra","ultimate","osce"].includes(args.package_key)||args.accept_three_payments!==true)return json({error:"Select a package and agree to the installment terms"},400);
+ const args=await req.json().catch(()=>null);
+ const prices=new Map([["simulator",70000],["executive",100000],["ultra",130000],["ultimate",180000],["osce",180000]]);
+ if(!args||typeof args!=="object"||Array.isArray(args)||Object.keys(args).some(k=>!["package_key","accept_three_payments","quoted_total_cents","quoted_grace_hours"].includes(k)))return json({error:"Installments use regular prices. Promotional codes apply only to eligible full payments."},400);
+ if(!prices.has(args.package_key)||args.accept_three_payments!==true)return json({error:"Select a package and agree to the installment terms"},400);
  const [settings,registry]=await Promise.all([
  db.from("website_installment_settings").select("checkout_enabled,grace_hours").eq("singleton",true).single(),
  db.from("website_installment_price_registry").select("*").eq("package_key",args.package_key).single()]);
  if(settings.error||registry.error||!settings.data.checkout_enabled||registry.data.livemode!==false)return json({error:"Installment checkout is disabled"},503);
  const r=registry.data,amount=Math.floor(r.total_cents/3);
+ if(r.total_cents!==prices.get(args.package_key)||settings.data.grace_hours!==72)return json({error:"Payment terms unavailable"},503);
  if(args.quoted_total_cents!==r.total_cents||args.quoted_grace_hours!==settings.data.grace_hours)return json({error:"Payment terms changed; review the offer again"},409);
  const account=await stripe("/account");if(account.id!=="acct_1UIbocJcwpCPYZ6l")throw Error("Wrong Stripe account");
  const reserve=await db.rpc("website_installment_reserve",{p_user:data.user.id,p_package:args.package_key});
@@ -37,18 +40,18 @@ Deno.serve(async req=>{
  if(consent.error)return json({error:"Could not store payment consent"},503);
  try{
  const metadata={neo_installment_plan_id:plan,neo_installment_package:args.package_key,neo_installment_owner:data.user.id};
- const fields:Record<string,string>={mode:"payment",customer_creation:"always",customer_email:data.user.email||"",client_reference_id:data.user.id,"allowed_payment_method_types[0]":"card","payment_intent_data[setup_future_usage]":"off_session","line_items[0][price_data][currency]":"cad","line_items[0][price_data][product]":r.stripe_product_id,"line_items[0][price_data][unit_amount]":String(amount),"line_items[0][quantity]":"1",success_url:SITE+"/learning.html?installment_session={CHECKOUT_SESSION_ID}",cancel_url:SITE+"/learning.html?installment_cancelled=1","custom_text[submit][message]":"Three interest-free payments. Today: CAD "+(amount/100).toFixed(2)+". Next month: CAD "+(amount/100).toFixed(2)+". Final month: CAD "+((r.total_cents-2*amount)/100).toFixed(2)+". Automatic payments stop after the third payment. Access pauses after "+settings.data.grace_hours+" hours overdue."};
+ const fields:Record<string,string>={mode:"payment",customer_creation:"always",customer_email:data.user.email||"",client_reference_id:data.user.id,"allowed_payment_method_types[0]":"card","payment_intent_data[setup_future_usage]":"off_session","line_items[0][price_data][currency]":"cad","line_items[0][price_data][product]":r.stripe_product_id,"line_items[0][price_data][unit_amount]":String(amount),"line_items[0][quantity]":"1",success_url:SITE+"/learning.html?installment_session={CHECKOUT_SESSION_ID}",cancel_url:SITE+"/learning.html?installment_cancelled=1","custom_text[submit][message]":"Three interest-free payments at regular price. No promo codes. Today: CAD "+(amount/100).toFixed(2)+". Next month: CAD "+(amount/100).toFixed(2)+". Final month: CAD "+((r.total_cents-2*amount)/100).toFixed(2)+". Automatic payments stop after the third payment. Access pauses after "+settings.data.grace_hours+" hours overdue."};
  for(const [k,v] of Object.entries(metadata)){fields["metadata["+k+"]"]=v;fields["payment_intent_data[metadata]["+k+"]"]=v;}
  const s=await stripe("/checkout/sessions",fields,"neo-installment-checkout:"+plan);
- if(s.mode!=="payment"||s.livemode!==false||s.amount_total!==amount||!/^cs_test_[A-Za-z0-9]+$/.test(s.id)||!s.url?.startsWith("https://checkout.stripe.com/"))throw Error("Unexpected session");
+ if(s.mode!=="payment"||s.livemode!==false||s.currency!=="cad"||s.amount_subtotal!==amount||s.total_details?.amount_discount!==0||s.allow_promotion_codes===true||s.amount_total!==amount||!/^cs_test_[A-Za-z0-9]+$/.test(s.id)||!s.url?.startsWith("https://checkout.stripe.com/"))throw Error("Unexpected session");
  const bind=await db.from("website_installment_plans").update({stripe_checkout_session_id:s.id}).eq("id",plan).eq("plan_status","pending").is("stripe_checkout_session_id",null).select("id").single();
  if(bind.error)throw Error("Session bind failed");
  return json({checkout_url:s.url,plan_id:plan,environment:"staging"});
- }catch(err){
+ }catch{
  // A network timeout may hide an already-created Checkout session. Preserve the
  // reservation for manual reconciliation; never attempt another charge blindly.
  await db.from("website_installment_plans").update({plan_status:"needs_review"}).eq("id",plan).eq("plan_status","pending");
- return json({error:"Checkout could not be established; contact support before trying again",staging_diagnostic:String(err).slice(0,300)},503);
+ return json({error:"Checkout could not be established; contact support before trying again"},503);
  }
  }catch{return json({error:"Checkout unavailable"},503)}
 });
