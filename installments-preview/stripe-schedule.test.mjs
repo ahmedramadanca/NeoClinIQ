@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {futureSchedule,nextCalendarMonth} from './stripe-schedule.mjs';
+const at=s=>Date.parse(s)/1000;const input={customer:'cus_abc',planId:'11111111-1111-4111-8111-111111111111',paidAt:at('2026-12-18T05:00:00Z'),basePrice:'price_abc',finalPrice:'price_def'};
+test('exactly two future phases and cancellation, no proration',()=>{const p=futureSchedule(input);assert.equal(p.end_behavior,'cancel');assert.equal(p.start_date,String(at('2027-01-18T05:00:00Z')));assert.equal(p['phases[0][end_date]'],String(at('2027-02-18T05:00:00Z')));assert.equal(p['phases[1][end_date]'],String(at('2027-03-18T05:00:00Z')));assert.equal(p['phases[1][items][0][price]'],'price_def');assert.equal(Object.keys(p).filter(x=>x.endsWith('[quantity]')).length,2)});
+test('calendar months clamp end-of-month and leap date',()=>{assert.equal(nextCalendarMonth(at('2027-01-31T00:00:00Z')),at('2027-02-28T00:00:00Z'));assert.equal(nextCalendarMonth(at('2028-01-31T00:00:00Z')),at('2028-02-29T00:00:00Z'))});
+test('invalid identifiers are rejected',()=>assert.throws(()=>futureSchedule({...input,basePrice:'not_a_price'})));

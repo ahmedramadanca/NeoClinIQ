@@ -72,6 +72,11 @@
 </section>
 </section>
 <section class="panel mcq-plan" id="osce-plan" style="scroll-margin-top:6rem"><p class="mcq-plan-card-label">PEBC Part II · OSCE practice</p><h2>SI OSCE Tutor</h2><div class="price">C$1,800 <small>initial / 16 weeks</small></div><p>One optional 4-month extension: C$900. Extend before expiry or within 42 days afterward. The grace period does not provide learning access.</p><div id="osce-access" class="status warn">Sign in to review access.</div><div class="buttons"><div id="osce-promotion" hidden><label for="osce-promotion-code">Promotional code (optional)</label> <input id="osce-promotion-code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><a id="osce-signup" class="btn" href="/learning.html?plan=osce#account">Sign up for OSCE Tutor</a><button id="osce-initial" class="btn" hidden disabled>Continue with OSCE Tutor</button><button id="osce-extension" class="btn secondary" hidden disabled>Extend OSCE</button></div></section>
+<section id="installment-payments" class="panel" hidden aria-labelledby="installment-heading">
+<h2 id="installment-heading">Installment payments</h2><p id="installment-status" role="status" aria-live="polite"></p>
+<div id="installment-plans" class="mcq-plans-grid"></div><div id="installment-student-summary"></div>
+<dialog id="installment-consent"><form method="dialog"><h3>Confirm your three monthly payments</h3><p id="installment-quote"></p><label><input type="checkbox" id="installment-agree"> I authorize the first charge today and two automatic monthly payments, with no interest. I understand access pauses after the disclosed grace period.</label><div class="buttons"><button type="button" id="installment-submit" class="btn" disabled>Continue to Stripe</button><button value="cancel" class="btn secondary">Cancel</button></div></form></dialog>
+</section>
 <section class="panel"><h2>SI OSCE Tutor</h2><p>Use your active OSCE subscription to open the Practice Case Library for timed AI roleplay, a fictional pharmacy profile where available, and formative feedback. The separate scripted sample is self-assessed.</p><a class="btn secondary" href="/osce-simulator.html">Open SI OSCE Tutor</a></section><section class="panel"><h2>OSCE learning resources</h2><p>Access protected OSCE stations, counselling materials, videos and PDFs with an active OSCE enrolment.</p><a class="btn secondary" href="/osce-library.html">Open OSCE resource library</a><p class="muted">The library only displays published materials and checks OSCE access on every request.</p></section><section class="panel hidden" id="mcq-study-card"><h2>MCQ clinical study</h2><p>Open the learning tools included in your active website plan.</p><div class="buttons">
 <a class="btn secondary" data-mcq-capability="executive_library" href="/mcq-library.html" hidden>Open Executive study materials</a>
 <a class="btn secondary" data-mcq-capability="executive_questions" href="/mcq-question-bank.html" hidden>Open Executive practice questions</a>
@@ -83,11 +88,13 @@
 <section id="mcq-bank-card" class="panel hidden"><h2>MCQ Question Bank</h2><p>Practise by module, chapter or PEBC competency. Review the reasoning for every option and the quiz reference filenames.</p><a class="btn" href="/mcq-question-bank.html">Open the MCQ Question Bank</a></section>
 <section id="mcq-mock-card" class="panel hidden"><h2>PEBC MCQ Mock 1</h2><p>200 questions · 4 hours 20 minutes. Owner-reviewed practice for active paid website MCQ subscribers.</p><a class="btn" href="/mcq-mock.html">Open Mock 1</a></section>
 <section id="mcq-generated-card" class="panel hidden"><h2>PEBC MCQ Mocks 1–21</h2><p>Choose a form or pick one at random. Each has 200 questions at PEBC domain weights and a 4-hour 20-minute timer. </p><a class="btn" href="/mcq-generated-mock.html">Browse Mocks 1–21</a></section>
+<section id="installment-admin" class="panel" hidden aria-labelledby="installment-admin-heading"><h2 id="installment-admin-heading">Administrator · Installment payments</h2><form id="installment-admin-form" class="fields"><label>Grace period (hours)<input id="installment-admin-grace" type="number" min="24" max="336" required value="72"></label><button type="submit" class="btn">Save grace period</button></form><p id="installment-admin-status" role="status"></p><div id="installment-admin-report" style="overflow:auto"></div></section>
 <section id="admin-drive" class="panel hidden" aria-label="Administrator Google Drive connection"><h2>Administrator · Google Drive</h2><p>Reconnect the private Google Drive source used to securely stream NeoClinIQ learning resources. This action requires website administrator authorization.</p><div class="buttons"><button id="connect-drive" class="btn" type="button">Connect Google Drive</button></div><p id="drive-status" class="muted" role="status" aria-live="polite"></p></section>
 <section class="panel"><h2>Access and renewal policy</h2><div class="detail"><strong>Initial purchase:</strong> Each MCQ plan includes four calendar months of access to the features shown. OSCE remains 16 weeks.</div><div class="detail"><strong>New MCQ plan extensions:</strong> Eligible learners can buy one additional four-calendar-month term at 50% of the same plan’s initial price: Simulator C$350, Executive C$500, Ultra C$650, or Ultimate C$900. Buy before expiry or within 42 days afterward. The grace period does not provide free access. There is no automatic renewal.</div><div class="detail"><strong>OSCE:</strong> Existing OSCE terms are unchanged. Eligible OSCE learners may purchase one four-month extension for C$900 before expiry or within 42 days afterward.</div><div class="detail"><strong>Existing MCQ subscribers:</strong> You keep the access you already paid for until it expires. Then you can choose from the available MCQ plans.</div><div class="detail"><strong>Independent access:</strong> MCQ and OSCE are separate. Website access does not grant mobile-app subscriptions.</div><p class="muted">NeoClinIQ is independent and is not affiliated with or endorsed by the Pharmacy Examining Board of Canada.</p></section>
 </main><footer>© <span id="year"></span> NeoClinIQ · <a href="/privacy/">Privacy</a> · <a href="/support/">Support</a></footer>
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
+import {installmentPortal} from "/website-installments.js";
 import {MCQ_TIERS,isWebsiteActive,isWebsiteMcqActive,isLegacyMcq,canUseMcq,canUseWebsiteSI,tierCanCheckout,tierCanExtend,extensionGraceEnd,tierForQuery,isStripeCheckoutUrl} from "/mcq-plans-access.js";
 const CONFIG=Object.freeze({
  SUPABASE_URL:"https://uxnqoglkqptnslsdowxn.supabase.co",
@@ -115,6 +122,7 @@ const pickedOsce=initialQuery.get("plan")==="osce";
 const pickedTier=pickedOsce?null:tierForQuery();
 let changingFor=null,changeBusy=false,emailResetBusy=false;
 const mcqButtons=[...document.querySelectorAll("[data-mcq-checkout]")];
+const paymentPortal=installmentPortal({config:CONFIG,getSession:()=>session,getEntitlements:()=>entitlements,isStripeCheckoutUrl,tierCanCheckout});
 const money=value=>new Intl.NumberFormat("en-CA").format(value);
 for(const button of mcqButtons)button.closest(".mcq-plan").dataset.selected=String(button.dataset.mcqCheckout===pickedTier);
 
@@ -237,7 +245,7 @@ function checkBankAccess(){
 }
 async function loadAccess(){
  const active=session,check=++accessCheck;
- entitlements=null;render();checkMockAccess();checkBankAccess();checkGeneratedAccess();
+ entitlements=null;render();paymentPortal.reset();checkMockAccess();checkBankAccess();checkGeneratedAccess();
  if(!active||!CONFIG.ENTITLEMENTS_ENDPOINT||recoveryPhase!=="normal")return;
  try{
   const res=await fetch(CONFIG.ENTITLEMENTS_ENDPOINT,{headers:{Authorization:"Bearer "+active.access_token,apikey:CONFIG.SUPABASE_PUBLISHABLE_KEY},cache:"no-store"});
@@ -245,7 +253,7 @@ async function loadAccess(){
   const data=await res.json();
   if(check!==accessCheck||session?.user?.id!==active.user.id)return;
   if(!data||typeof data!=="object"||!("mcq" in data)||!("osce" in data))throw Error("Invalid access response");
-  entitlements=data;render();checkMockAccess();checkBankAccess();checkGeneratedAccess();
+  entitlements=data;render();checkMockAccess();checkBankAccess();checkGeneratedAccess();void paymentPortal.load();
  }catch(e){if(check===accessCheck&&session?.user?.id===active.user.id){notice("Unable to verify access. Please try signing in again or contact support.","error");$("mcq-checkout-status").textContent="Checkout is unavailable until your account can be verified.";}}
 }
 $("auth-form").addEventListener("submit",async e=>{
@@ -452,7 +460,7 @@ for(const t of ["initial","extension"])$("osce-"+t).addEventListener("click",()=
 for(const button of mcqButtons)button.addEventListener("click",()=>checkout("mcq","initial",button.dataset.mcqCheckout));
 if(client){
  client.auth.onAuthStateChange((event,next)=>{
-  const check=++accessCheck;session=next;entitlements=null;
+  const check=++accessCheck;session=next;entitlements=null;paymentPortal.reset();
   if(event==="PASSWORD_RECOVERY"&&!directRecovery&&!authCallbackError&&next?.user?.id){
    recoveryPhase="ready";recoveryUserId=next.user.id;clearAuthCallback();
    notice("Set and confirm a new password for your account.");
@@ -471,6 +479,7 @@ if(client){
  if(recoveryPhase==="direct")$("recovery-password").focus();
  if(session&&recoveryPhase==="normal")await loadAccess();
 }else{notice("Portal preview is available; authentication and live purchases are not yet enabled.");render()}
+if(new URLSearchParams(location.search).has("installment_session")){notice("Installment checkout returned. Your access is confirmed only after verified payment and schedule creation.");const returned=new URL(location.href);returned.searchParams.delete("installment_session");history.replaceState(null,"",returned.pathname+returned.search+returned.hash)}
 if(new URLSearchParams(location.search).has("session_id")){notice("Checkout returned. Access is confirmed only after server-side payment verification.");const returned=new URL(location.href);returned.searchParams.delete("session_id");history.replaceState(null,"",returned.pathname+returned.search+returned.hash)}
 </script>
 <!-- Shared NeoClinIQ floating controls -->

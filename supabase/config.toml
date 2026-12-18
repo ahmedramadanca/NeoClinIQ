@@ -1,0 +1,13 @@
+project_id = "uxnqoglkqptnslsdowxn"
+
+[functions.website-installment-webhook]
+verify_jwt = false
+
+[functions.website-installment-dispatch]
+verify_jwt = false
+
+[functions.website-installment-reconcile]
+verify_jwt = false
+
+[functions.website-stripe-webhook]
+verify_jwt = false

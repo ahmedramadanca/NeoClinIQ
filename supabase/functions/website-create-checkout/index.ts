@@ -5,7 +5,8 @@ import {
   NEO15,
   neo15Amount,
   neo15Available,
-} from "../_shared/website-neo15.ts";
+} from "./website-neo15.ts";
+import { websiteCommerceAnalytics } from "./website-ga4.ts";
 
 // Production must never accept Stripe test events. Only the existing isolated staging project can opt in.
 const STRIPE_TEST_MODE = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "") ===
@@ -102,7 +103,7 @@ Deno.serve(async (req) => {
     const purchaseType = body?.purchaseType as PurchaseType;
     const tier = body?.tier;
     if (tier !== undefined &&
-      (program !== "mcq" || !["initial","extension"].includes(purchaseType) || !["simulator","ultra","ultimate"].includes(tier))) {
+      (program !== "mcq" || !["initial","extension"].includes(purchaseType) || !["simulator","executive","ultra","ultimate"].includes(tier))) {
       return json({ error: "Invalid MCQ plan" }, 400);
     }
 
@@ -256,7 +257,25 @@ Deno.serve(async (req) => {
         }
         if (previous.status === "open" && previous.payment_status === "unpaid" &&
             previous.metadata?.price_id === priceId && validCheckoutUrl(previous.url)) {
-          return json({ url: previous.url, sessionId: previous.id });
+          const expectedAmount = neo15Amount(baseAmount);
+          const analytics = websiteCommerceAnalytics({
+            sessionId: previous.id,
+            program,
+            purchaseType,
+            tier,
+            amountCents: previous.amount_total,
+            currency: previous.currency,
+            coupon: NEO15,
+          }, false);
+          if (!analytics || expectedAmount === null || previous.amount_subtotal !== baseAmount ||
+              previous.amount_total !== expectedAmount ||
+              previous.total_details?.amount_discount !== baseAmount - expectedAmount ||
+              previous.metadata?.program !== program ||
+              previous.metadata?.purchase_type !== purchaseType ||
+              (tier !== undefined && previous.metadata?.mcq_tier !== tier)) {
+            return json({ error: "Unable to verify the previous NEO15 checkout." }, 503);
+          }
+          return json({ url: previous.url, sessionId: previous.id, analytics });
         }
         if (previous.status === "expired" && previous.payment_status === "unpaid") {
           const { error } = await admin.rpc("release_website_neo15", {
@@ -326,6 +345,21 @@ Deno.serve(async (req) => {
     // require handling delayed bank-transfer settlement.
     form.set("payment_method_types[0]", "card");
 
+    if (purchaseType === "initial") {
+      const guard = await admin.rpc("website_guard_full_checkout", {
+        p_user: user.id, p_program: program, p_promotional: Boolean(reservationId),
+      });
+      if (guard.error || guard.data !== true) {
+        if (reservationId) {
+          await admin.rpc("release_website_neo15", {
+            p_user_id: user.id, p_reservation_id: reservationId, p_session_id: null,
+          });
+        }
+        if (guard.error) return json({ error: "Unable to verify payment status." }, 503);
+        return json({ error: "An installment plan or checkout already exists. Review your payment status before paying again." }, 409);
+      }
+    }
+
     const stripeResponse = await fetch(
       "https://api.stripe.com/v1/checkout/sessions",
       {
@@ -384,7 +418,17 @@ Deno.serve(async (req) => {
         return json({ error: "Could not authorize the promotional checkout." }, 503);
       }
     }
-    return json({ url: checkout.url, sessionId: checkout.id });
+    const analytics = websiteCommerceAnalytics({
+      sessionId: checkout.id,
+      program,
+      purchaseType,
+      tier,
+      amountCents: checkout.amount_total,
+      currency: checkout.currency,
+      coupon: reservationId ? NEO15 : undefined,
+    }, false);
+    if (!analytics) return json({ error: "Invalid checkout response" }, 502);
+    return json({ url: checkout.url, sessionId: checkout.id, analytics });
   } catch (error) {
     console.error("Checkout function error", error);
     return json({ error: "Checkout unavailable" }, 500);
