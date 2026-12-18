@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.89.0";
 const SITE="https://neocliniq.maplecanadaramadan.ca";
-const URL=Deno.env.get("SUPABASE_URL")||"";
+const projectUrl=Deno.env.get("SUPABASE_URL")||"";
 const anon=Deno.env.get("SUPABASE_ANON_KEY")||"";
 const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
 const stripe=Deno.env.get("STRIPE_SECRET_KEY")||"";
@@ -10,14 +10,14 @@ Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
  if(req.method!=="GET")return json({error:"Method not allowed"},405);
  if(req.headers.get("origin")&&req.headers.get("origin")!==SITE)return json({error:"Forbidden"},403);
- if(URL!=="https://aflbijopgdiewczhtvzf.supabase.co"||!anon||!service)return json({error:"Unavailable"},503);
+ if(projectUrl!=="https://aflbijopgdiewczhtvzf.supabase.co"||!anon||!service)return json({error:"Unavailable"},503);
  const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
  if(!token)return json({error:"Sign in required"},401);
  try{
-  const auth=createClient(URL,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+  const auth=createClient(projectUrl,anon,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data,error}=await auth.auth.getUser(token);
   if(error||!data.user||data.user.is_anonymous)return json({error:"Sign in required"},401);
-  const db=createClient(URL,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  const db=createClient(projectUrl,service,{auth:{persistSession:false,autoRefreshToken:false}});
   const [catalog,settings,status]=await Promise.all([
    db.from("website_installment_price_registry").select("package_key,total_cents,access_calendar_months,access_weeks").order("total_cents"),
    db.from("website_installment_settings").select("grace_hours,checkout_enabled").eq("singleton",true).single(),
@@ -32,7 +32,7 @@ Deno.serve(async req=>{
    try{
     const r=await fetch("https://api.stripe.com/v1/invoices/"+next.data.stripe_invoice_id,{headers:{Authorization:"Bearer "+stripe,"Stripe-Version":"2026-11-18.endive"}});
     if(!r.ok)return p;const inv=await r.json(),link=new URL(inv.hosted_invoice_url);
-    if(inv.livemode===false&&inv.customer===plan.data.stripe_customer_id&&inv.status==="open"&&inv.amount_due===next.data.expected_cents&&inv.currency==="cad"&&link.protocol==="https:"&&link.hostname==="invoice.stripe.com")return {...p,recovery_url:link.href};
+    if(inv.id===next.data.stripe_invoice_id&&inv.livemode===false&&inv.customer===plan.data.stripe_customer_id&&inv.status==="open"&&inv.amount_due===next.data.expected_cents&&inv.currency==="cad"&&!link.username&&!link.password&&!link.port&&link.protocol==="https:"&&link.hostname==="invoice.stripe.com")return {...p,recovery_url:link.href};
    }catch{}
    return p;
   }));
