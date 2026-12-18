@@ -1,0 +1,19 @@
+# 2026-12-18 hosted-checkout and portal verification (staging only)
+
+## Results
+Five synthetic authenticated Supabase students created actual Stripe sandbox Checkout sessions; browser showed Sandbox, exact first and subsequent CAD amounts, no interest, stop after the third payment, 72-hour policy. All five submitted the published Stripe test card and returned to the learning portal. Stripe's authoritative Session objects confirmed complete/paid (Simulator 23333, Executive 33333, Ultra 43333, Ultimate 60000, OSCE 60000 cents). Each corresponding genuine checkout.session.completed event was retrieved from Stripe and replayed with a staging HMAC to the isolated webhook; all returned 200 activated, generated a two-phase finite schedule and granted the correct original access duration. Duplicate replays returned already_activated (5/5), creating no second enrollment. This is verified event replay, not proof that Stripe delivered directly to the new webhook endpoint. Prior separate test-clock scenarios confirmed all 15 payments and no fourth invoice.
+
+Staging checkout now uses allowed_payment_method_types (modern Stripe API) and records consent version, timestamp and quote. Stripe account has no Terms of Service URL, so staged checkout relies on explicit website consent plus Stripe's own saved-card disclosure and exact checkout amounts. Production legal/terms configuration still requires validation.
+
+Student API test (synthetic Simulator): 200, one plan, own plan only. Admin API: normal student 403, temporarily provisioned synthetic administrator 200; save grace_hours=72 returned 200, synthetic grant revoked. UI module and learning page module pass Node syntax checks; draft UI is not yet deployed as a hosted staging website. All 12 policy/schedule assertions passed.
+
+Notification claim worker deployed in staging, five synthetic first-failure jobs claimed, each reported Resend unavailable because staging has no RESEND_API_KEY. Separately, all five notification template tests sent through the verified Resend domain to the provider's own delivered@resend.dev synthetic address were reported delivered by Resend. No real customer email was sent. Scheduled email delivery and actual day-one retry from staging remain unverified. The retry worker defers if Stripe already has an authorized retry scheduled inside grace rather than duplicating it.
+
+Test cleanup: all five temporary future schedules cancelled in Stripe sandbox (all had not_started); corresponding staging enrollment records preserved as closed/risk-held audit records, original dates restored, QA entitlement caps reprojected. Checkout disabled, grace_hours=72, temporary QA function retired (410, requires JWT). No production Stripe writes or production migration.
+
+## Release gates still open
+- Securely configure isolated staging Resend sending credential; verify worker-to-provider delivery, scheduler, retry and recovery; no live student sends.
+- Configure actual Stripe test endpoint/direct signed deliveries; test renewal invoice, failure/recovery, authentication-required, refund/dispute, cancellation and reconciliation. Hosted sessions used regular test customers, so future renewals were tested separately with test clocks rather than advanced in the same hosted journey.
+- Complete atomic protection against full-price/installment pending checkout conflicts, refund/dispute handling, verify tax/discount/NEO15 and the existing recurring membership, regression-test protected educational content.
+- Publish a staging website preview and verify student and admin UI flows on desktop/mobile with real authentication; provision production admin using established owner authorization and least privilege.
+- Only create live registry, enable signed live webhook and deploy after all gates pass. Do not merge or enable production checkout on the basis of this partial result.
