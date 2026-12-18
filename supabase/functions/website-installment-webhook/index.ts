@@ -77,22 +77,26 @@ export async function handle(req:Request){
   return json(200,"activated");
  }
  if(["invoice.paid","invoice.payment_failed"].includes(e.type)){
-  const pid=o?.parent?.subscription_details?.metadata?.neo_installment_plan_id||o?.subscription_details?.metadata?.neo_installment_plan_id;
+  const pid=o?.metadata?.neo_final_recovery||o?.parent?.subscription_details?.metadata?.neo_installment_plan_id||o?.subscription_details?.metadata?.neo_installment_plan_id;
   if(!uuid(pid))return json(200,"unrelated");
   if(!id(o.id,"in_"))throw Error("Invalid invoice");
   const found=await db.from("website_installment_plans").select("*").eq("id",pid).single();if(found.error)throw Error("Unknown plan");const p=found.data;
   const inv=await stripe("/invoices/"+o.id+"?expand[]=payments.data.payment.payment_intent");
-  const sub=inv.parent?.subscription_details?.subscription||inv.subscription;
+  const recovery=inv.metadata?.neo_final_recovery===pid;
+  if(recovery && (inv.parent?.subscription_details || inv.subscription || inv.metadata?.original_subscription!==p.stripe_subscription_id))throw Error("Recovery mismatch");
+  const sub=recovery?p.stripe_subscription_id:inv.parent?.subscription_details?.subscription||inv.subscription;
   if(inv.livemode!==false||inv.customer!==p.stripe_customer_id||inv.currency!=="cad"||!id(sub,"sub_"))throw Error("Invoice mismatch");
   const sched=await stripe("/subscription_schedules/"+p.stripe_schedule_id);
   if(sched.customer!==p.stripe_customer_id||sched.metadata?.neo_installment_plan_id!==pid||![sched.subscription,sched.released_subscription,p.stripe_subscription_id].includes(sub))throw Error("Subscription mismatch");
+  if(recovery && (sched.status!=="canceled" || sched.subscription!==sub))throw Error("Original schedule not cancelled");
   const lines=await stripe("/invoices/"+inv.id+"/lines?limit=2");
   if(lines.has_more||lines.data?.length!==1)throw Error("Unexpected invoice items");
   const line=lines.data[0],price=line.pricing?.price_details?.price||line.price?.id;
   const registry=await db.from("website_installment_price_registry").select("*").eq("package_key",p.package_key).single();
   const dues=await db.from("website_installment_invoices").select("*").eq("plan_id",pid).in("installment_number",[2,3]);if(registry.error||dues.error)throw Error("Ledger unavailable");
   const installment=dues.data.find(x=>Math.floor(Date.parse(x.due_at)/1000)===line.period?.start);
-  if(!installment||price!==(installment.installment_number===2?registry.data.base_price_id:registry.data.final_price_id)||inv.total!==installment.expected_cents||inv.amount_due!==installment.expected_cents||line.amount!==installment.expected_cents||line.quantity!==1)throw Error("Renewal amount mismatch");
+  if(recovery && (installment?.installment_number!==3 || installment.stripe_invoice_id!==inv.id || !dues.data.some(x=>x.installment_number===2 && x.paid_at) || line.pricing?.price_details?.product!==registry.data.stripe_product_id))throw Error("Recovery not reserved");
+  if(!installment||!recovery && price!==(installment.installment_number===2?registry.data.base_price_id:registry.data.final_price_id)||inv.total!==installment.expected_cents||inv.amount_due!==installment.expected_cents||line.amount!==installment.expected_cents||line.quantity!==1)throw Error("Renewal amount mismatch");
   let paidAt=null,piId=null;
   if(inv.status==="paid"){
    if(inv.amount_paid!==installment.expected_cents||!inv.status_transitions?.paid_at)throw Error("Unverified paid invoice");
