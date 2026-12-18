@@ -6,6 +6,10 @@ export function installmentPortal({config,getSession,getEntitlements,isStripeChe
  const states={active:"Active",grace_period:"Payment overdue — grace period",suspended:"Access paused",expired:"Access ended",fully_paid:"Fully paid",awaiting_first_payment:"Awaiting payment",review:"Payment under review"};
  const money=c=>new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD"}).format(c/100);
  const date=v=>v?new Intl.DateTimeFormat("en-CA",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Toronto"}).format(new Date(v))+" ET":"Not scheduled";
+ const feedback=nodeFeedback();
+ function nodeFeedback(){
+ const el=document.createElement("p");el.setAttribute("role","alert");el.hidden=true;submit.parentElement.before(el);return el;
+ }
  let seq=0,selected=null,quote=null,busy=false;
  const admin=$("installment-admin"), adminReport=$("installment-admin-report"),adminStatus=$("installment-admin-status");
  async function adminLoad(s,check,update){
@@ -39,16 +43,16 @@ export function installmentPortal({config,getSession,getEntitlements,isStripeChe
  const available=mcq?tierCanCheckout(getEntitlements(),p.package_key):!$("osce-initial").hidden;
  if(!available)continue;
  const card=node("article","","mcq-plan");card.append(node("h3",names[p.package_key]),node("p",money(p.installment_cents[0])+" today","price"),node("p","Month 2: "+money(p.installment_cents[1])+" · Month 3: "+money(p.installment_cents[2])),node("p","Total "+money(p.total_cents)+" · No interest"),node("p","NEO15 applies only to eligible full payments."));
- const b=node("button","Pay in 3 installments","btn secondary");b.type="button";b.addEventListener("click",()=>{selected=p;consent.checked=false;submit.disabled=true;$("installment-quote").textContent=names[p.package_key]+": "+p.installment_cents.map(money).join(" then ")+". Regular price. No promo codes. Access pauses after "+quote.grace_hours+" hours overdue. No further installments after the third payment. Existing course duration is unchanged.";dialog.showModal();});card.append(b);list.append(card);
+ const b=node("button","Pay in 3 installments","btn secondary");b.type="button";b.addEventListener("click",()=>{selected=p;feedback.hidden=true;consent.checked=false;submit.disabled=true;$("installment-quote").textContent=names[p.package_key]+": "+p.installment_cents.map(money).join(" then ")+". Regular price. No promo codes. Access pauses after "+quote.grace_hours+" hours overdue. No further installments after the third payment. Existing course duration is unchanged.";dialog.showModal();});card.append(b);list.append(card);
  }
  root.hidden=!list.children.length&&!summary.children.length;
  }catch{if(check===seq)reset();}
  }
  consent.addEventListener("change",()=>{submit.disabled=!consent.checked||busy;});
- submit.addEventListener("click",async()=>{if(!selected||!consent.checked||busy||!quote?.checkout_enabled)return;const s=getSession();if(!s)return;const check=seq;busy=true;submit.disabled=true;
+ submit.addEventListener("click",async()=>{if(!selected||!consent.checked||busy||!quote?.checkout_enabled)return;const s=getSession();if(!s){feedback.hidden=false;feedback.textContent="Please sign in again to continue.";return;}const check=seq;busy=true;submit.disabled=true;feedback.hidden=false;feedback.textContent="Opening secure Stripe checkout…";
  try{
  const r=await fetch(config.SUPABASE_URL+"/functions/v1/website-installment-checkout",{method:"POST",headers:{...headers(s),"Content-Type":"application/json"},body:JSON.stringify({package_key:selected.package_key,accept_three_payments:true,quoted_total_cents:selected.total_cents,quoted_grace_hours:quote.grace_hours})});const result=await r.json();if(!r.ok)throw Error(result.error||"Checkout unavailable");if(check!==seq)return;if(getSession()?.user.id!==s.user.id||!isStripeCheckoutUrl(result.checkout_url))throw Error("Checkout verification failed");location.assign(result.checkout_url);
- }catch(e){if(check!==seq)return;message.textContent=String(e.message||"Checkout unavailable");dialog.close();}finally{busy=false;submit.disabled=!consent.checked;}
+ }catch(e){if(check!==seq)return;feedback.hidden=false;feedback.textContent=String(e.message||"Checkout unavailable");message.textContent=feedback.textContent;}finally{busy=false;submit.disabled=!consent.checked;}
  });
  return {reset,load};
 }
