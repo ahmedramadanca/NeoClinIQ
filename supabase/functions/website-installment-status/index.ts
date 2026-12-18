@@ -3,6 +3,7 @@ const SITE="https://neocliniq.maplecanadaramadan.ca";
 const URL=Deno.env.get("SUPABASE_URL")||"";
 const anon=Deno.env.get("SUPABASE_ANON_KEY")||"";
 const service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+const stripe=Deno.env.get("STRIPE_SECRET_KEY")||"";
 const cors={"Access-Control-Allow-Origin":SITE,"Access-Control-Allow-Headers":"authorization,apikey,content-type,x-client-info","Access-Control-Allow-Methods":"GET,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:cors});
 Deno.serve(async req=>{
@@ -23,6 +24,18 @@ Deno.serve(async req=>{
    db.rpc("website_installment_status_for_user",{p_user_id:data.user.id})
   ]);
   if(catalog.error||settings.error||status.error)return json({error:"Status unavailable"},503);
-  return json({environment:"staging",checkout_enabled:false,grace_hours:settings.data.grace_hours,packages:catalog.data.map(p=>({...p,installment_cents:[Math.floor(p.total_cents/3),Math.floor(p.total_cents/3),p.total_cents-2*Math.floor(p.total_cents/3)]})),plans:status.data});
+  const plans=await Promise.all(status.data.map(async(p:any)=>{
+   if(!["grace_period","suspended"].includes(p.access_state)||!/^(sk|rk)_test_/.test(stripe))return p;
+   const plan=await db.from("website_installment_plans").select("stripe_customer_id").eq("id",p.plan_id).eq("user_id",data.user.id).single();
+   const next=await db.from("website_installment_invoices").select("stripe_invoice_id,expected_cents").eq("plan_id",p.plan_id).is("paid_at",null).order("due_at").limit(1).maybeSingle();
+   if(plan.error||next.error||!next.data?.stripe_invoice_id||!/^in_[A-Za-z0-9]+$/.test(next.data.stripe_invoice_id))return p;
+   try{
+    const r=await fetch("https://api.stripe.com/v1/invoices/"+next.data.stripe_invoice_id,{headers:{Authorization:"Bearer "+stripe,"Stripe-Version":"2026-11-18.endive"}});
+    if(!r.ok)return p;const inv=await r.json(),link=new URL(inv.hosted_invoice_url);
+    if(inv.livemode===false&&inv.customer===plan.data.stripe_customer_id&&inv.status==="open"&&inv.amount_due===next.data.expected_cents&&inv.currency==="cad"&&link.protocol==="https:"&&link.hostname==="invoice.stripe.com")return {...p,recovery_url:link.href};
+   }catch{}
+   return p;
+  }));
+  return json({environment:"staging",checkout_enabled:settings.data.checkout_enabled===true&&data.user.app_metadata?.installment_qa===true,grace_hours:settings.data.grace_hours,packages:catalog.data.map(p=>({...p,installment_cents:[Math.floor(p.total_cents/3),Math.floor(p.total_cents/3),p.total_cents-2*Math.floor(p.total_cents/3)]})),plans});
  }catch{return json({error:"Status unavailable"},503)}
 });
