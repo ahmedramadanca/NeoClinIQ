@@ -489,4 +489,4 @@ if(new URLSearchParams(location.search).has("session_id")){notice("Checkout retu
   <span>Join our WhatsApp group</span>
 </a>
 <script defer src="/neocliniq-floating-controls.js?v=20261217-1"></script>
-</body></html>
+<script>addEventListener("load",()=>{const k=new URLSearchParams(location.search).get("installment");if(!k)return;let n=0;const iv=setInterval(()=>{const sec=document.getElementById("installment-payments");if(sec&&!sec.hidden){sec.scrollIntoView({behavior:"smooth"});sec.style.outline="3px solid #47e4ce";clearInterval(iv)}else if(++n>20){document.getElementById("account")?.scrollIntoView();clearInterval(iv)}},500)});</script></body></html>
