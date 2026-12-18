@@ -31,24 +31,24 @@ export function installmentPortal({config,getSession,getEntitlements,isStripeChe
  if(!r.ok)throw Error("Unavailable");const data=await r.json();
  if(check!==seq||s.user.id!==getSession()?.user?.id)return;
  if(!Array.isArray(data.packages)||!Array.isArray(data.plans))throw Error("Invalid payment state");
- quote=data;void adminLoad(s,check);list.replaceChildren();summary.replaceChildren();message.textContent="";
+ if(dialog.open)dialog.close();selected=null;quote=data;void adminLoad(s,check);list.replaceChildren();summary.replaceChildren();message.textContent="";
  for(const p of data.plans){const card=node("article","","mcq-plan");card.append(node("h3",names[p.package_key]||"Payment plan"),node("p",states[p.access_state]||"Status unavailable","status"),node("p",p.installments_paid+" of 3 payments completed"),node("p","Paid: "+money(p.paid_cents)+" · Remaining: "+money(p.outstanding_cents)),node("p","Next payment: "+date(p.next_due_at)),node("p","Original access expiry: "+date(p.access_expires_at)));if(p.grace_deadline)card.append(node("p","Grace deadline: "+date(p.grace_deadline)));if(["grace_period","suspended","review"].includes(p.access_state)){const a=node("a",p.recovery_url?"Update payment / Pay overdue installment":"Contact payment support","btn secondary");a.href="/support/";if(p.recovery_url){try{const u=new URL(p.recovery_url);if(u.protocol==="https:"&&u.hostname==="invoice.stripe.com")a.href=u.href;}catch{}}card.append(a);}summary.append(card);}
  if(data.checkout_enabled===true)for(const p of data.packages){
  if(!Object.hasOwn(names,p.package_key)||!Array.isArray(p.installment_cents)||p.installment_cents.length!==3)continue;
  const mcq=p.package_key!=="osce";
  const available=mcq?tierCanCheckout(getEntitlements(),p.package_key):!$("osce-initial").hidden;
  if(!available)continue;
- const card=node("article","","mcq-plan");card.append(node("h3",names[p.package_key]),node("p",money(p.installment_cents[0])+" today","price"),node("p","Month 2: "+money(p.installment_cents[1])+" · Month 3: "+money(p.installment_cents[2])),node("p","Total "+money(p.total_cents)+" · No interest"));
- const b=node("button","Pay in 3 installments","btn secondary");b.type="button";b.addEventListener("click",()=>{selected=p;consent.checked=false;submit.disabled=true;$("installment-quote").textContent=names[p.package_key]+": "+p.installment_cents.map(money).join(" then ")+". Access pauses after "+quote.grace_hours+" hours overdue. No further installments after the third payment. Existing course duration is unchanged.";dialog.showModal();});card.append(b);list.append(card);
+ const card=node("article","","mcq-plan");card.append(node("h3",names[p.package_key]),node("p",money(p.installment_cents[0])+" today","price"),node("p","Month 2: "+money(p.installment_cents[1])+" · Month 3: "+money(p.installment_cents[2])),node("p","Total "+money(p.total_cents)+" · No interest"),node("p","NEO15 applies only to eligible full payments."));
+ const b=node("button","Pay in 3 installments","btn secondary");b.type="button";b.addEventListener("click",()=>{selected=p;consent.checked=false;submit.disabled=true;$("installment-quote").textContent=names[p.package_key]+": "+p.installment_cents.map(money).join(" then ")+". Regular price. No promo codes. Access pauses after "+quote.grace_hours+" hours overdue. No further installments after the third payment. Existing course duration is unchanged.";dialog.showModal();});card.append(b);list.append(card);
  }
  root.hidden=!list.children.length&&!summary.children.length;
  }catch{if(check===seq)reset();}
  }
  consent.addEventListener("change",()=>{submit.disabled=!consent.checked||busy;});
- submit.addEventListener("click",async()=>{if(!selected||!consent.checked||busy||!quote?.checkout_enabled)return;const s=getSession();if(!s)return;busy=true;submit.disabled=true;
+ submit.addEventListener("click",async()=>{if(!selected||!consent.checked||busy||!quote?.checkout_enabled)return;const s=getSession();if(!s)return;const check=seq;busy=true;submit.disabled=true;
  try{
- const r=await fetch(config.SUPABASE_URL+"/functions/v1/website-installment-checkout",{method:"POST",headers:{...headers(s),"Content-Type":"application/json"},body:JSON.stringify({package_key:selected.package_key,accept_three_payments:true,quoted_total_cents:selected.total_cents,quoted_grace_hours:quote.grace_hours})});const result=await r.json();if(!r.ok)throw Error(result.error||"Checkout unavailable");if(getSession()?.user.id!==s.user.id||!isStripeCheckoutUrl(result.checkout_url))throw Error("Checkout verification failed");location.assign(result.checkout_url);
- }catch(e){message.textContent=String(e.message||"Checkout unavailable");dialog.close();}finally{busy=false;submit.disabled=!consent.checked;}
+ const r=await fetch(config.SUPABASE_URL+"/functions/v1/website-installment-checkout",{method:"POST",headers:{...headers(s),"Content-Type":"application/json"},body:JSON.stringify({package_key:selected.package_key,accept_three_payments:true,quoted_total_cents:selected.total_cents,quoted_grace_hours:quote.grace_hours})});const result=await r.json();if(!r.ok)throw Error(result.error||"Checkout unavailable");if(check!==seq)return;if(getSession()?.user.id!==s.user.id||!isStripeCheckoutUrl(result.checkout_url))throw Error("Checkout verification failed");location.assign(result.checkout_url);
+ }catch(e){if(check!==seq)return;message.textContent=String(e.message||"Checkout unavailable");dialog.close();}finally{busy=false;submit.disabled=!consent.checked;}
  });
  return {reset,load};
 }
