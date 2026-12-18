@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PACKAGES,quote,splitCents,planState,HOUR_MS} from './installment-policy.mjs';
+const now=1700000000000, due=now-5*HOUR_MS;
+const p=(paid,dueAt)=>({paid,dueAt});
+const sample=(overrides={})=>({payments:[p(true,now-720*HOUR_MS),p(false,due),p(false,now+720*HOUR_MS)],expiresAt:now+1440*HOUR_MS,now,...overrides});
+test('all five packages price and access match catalogue',()=>{assert.equal(Object.keys(PACKAGES).length,5);for(const id of Object.keys(PACKAGES)){const q=quote(id);assert.equal(q.installments.reduce((a,b)=>a+b),q.cents);assert.equal(q.installments.length,3)}assert.deepEqual(quote('simulator').installments,[23333,23333,23334]);assert.deepEqual(quote('executive').installments,[33333,33333,33334]);assert.deepEqual(quote('ultra').installments,[43333,43333,43334]);assert.deepEqual(quote('osce').installments,[60000,60000,60000]);});
+test('reject invalid amounts and package ids',()=>{assert.throws(()=>splitCents(1));assert.throws(()=>quote('monthly-membership'));});
+test('first declined payment never grants access',()=>assert.equal(planState(sample({payments:[p(false,due),p(false,now+1),p(false,now+2)]})).access,false));
+test('day 0 through 71:59 grace remains active',()=>assert.equal(planState(sample({now:due+72*HOUR_MS-1})).status,'grace_period'));
+test('exactly 72 hours suspends',()=>assert.equal(planState(sample({now:due+72*HOUR_MS})).status,'suspended'));
+test('payment recovery restores access',()=>assert.equal(planState(sample({payments:[p(true,due-1),p(true,due),p(false,now+1)]})).access,true));
+test('third payment ends debt, original expiry preserved',()=>{const s=sample({payments:[p(true,due-2),p(true,due-1),p(true,due)]});assert.equal(planState(s).status,'fully_paid');assert.equal(planState({...s,expiresAt:now}).status,'expired')});
+test('configurable grace and risk hold',()=>{assert.equal(planState(sample({now:due+48*HOUR_MS,graceHours:48})).status,'suspended');assert.equal(planState(sample({riskHold:true})).access,false)});
+test('earliest unpaid due date controls suspension',()=>assert.equal(planState(sample({payments:[p(true,due-1),p(false,now-80*HOUR_MS),p(false,now-1)]})).status,'suspended'));
