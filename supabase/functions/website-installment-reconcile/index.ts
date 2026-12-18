@@ -1,16 +1,17 @@
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
 const url=Deno.env.get("SUPABASE_URL")||"",key=Deno.env.get("STRIPE_SECRET_KEY")||"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
-async function stripe(path:string,fields?:Record<string,string>,ik?:string){const resp=await fetch("https://api.stripe.com/v1"+path,{method:fields?"POST":"GET",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2026-11-18.endive",...(ik?{"Idempotency-Key":ik}:{}),...(fields?{"Content-Type":"application/x-www-form-urlencoded"}:{})},body:fields?new URLSearchParams(fields):undefined,signal:AbortSignal.timeout(15000)});const x=await resp.json();if(!resp.ok||x.livemode===true)throw Error(path+": "+String(x.error?.message||resp.status).slice(0,200));return x}
+async function stripe(path:string,fields?:Record<string,string>,ik?:string){const resp=await fetch("https://api.stripe.com/v1"+path,{method:fields?"POST":"GET",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2026-11-18.endive",...(ik?{"Idempotency-Key":ik}:{}),...(fields?{"Content-Type":"application/x-www-form-urlencoded"}:{})},body:fields?new URLSearchParams(fields):undefined,signal:AbortSignal.timeout(15000)});const x=await resp.json();if(!resp.ok||(x.livemode!==undefined&&x.livemode!==/^(sk|rk)_live_/.test(key)))throw Error(path+": "+String(x.error?.message||resp.status).slice(0,200));return x}
 Deno.serve(async req=>{
-if(url!=="https://aflbijopgdiewczhtvzf.supabase.co"||!/^(sk|rk)_test_/.test(key)||req.method!=="POST"||!service||req.headers.get("Authorization")!=="Bearer "+service)return new Response("Forbidden",{status:403});
+const TEST_MODE=url==="https://aflbijopgdiewczhtvzf.supabase.co"&&/^(sk|rk)_test_/.test(key),LIVE_MODE=url==="https://uxnqoglkqptnslsdowxn.supabase.co"&&/^(sk|rk)_live_/.test(key);
+if((!TEST_MODE&&!LIVE_MODE)||req.method!=="POST"||!service||req.headers.get("Authorization")!=="Bearer "+service)return new Response("Forbidden",{status:403});
 const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 try{
 const {plan}=await req.json();
 if(!/^[0-9a-f-]{36}$/.test(plan))throw Error("Invalid plan");
 const {data:p,error}=await db.from("website_installment_plans").select("*").eq("id",plan).single();
-if(error||p.risk_hold||!["clock-qa-fixture","neo-three-months-v1"].includes(p.consent_version)||!p.consent_at||p.quoted_grace_hours!==72)throw Error("Unverified fixture");
+if(error||p.risk_hold||!(TEST_MODE?["clock-qa-fixture","neo-three-months-v1"]:["neo-three-months-v1"]).includes(p.consent_version)||!p.consent_at||p.quoted_grace_hours!==72)throw Error("Unverified fixture");
 const u=await db.auth.admin.getUserById(p.user_id);
-if(!u.data.user?.app_metadata?.installment_qa)throw Error("Only clock fixtures");
+if(TEST_MODE&&!u.data.user?.app_metadata?.installment_qa)throw Error("Only clock fixtures");
 const {data:dues}=await db.from("website_installment_invoices").select("*").eq("plan_id",plan).order("installment_number");
 if(dues?.length!==3||!dues[0].paid_at||!dues[1].paid_at)throw Error("Prior installments required");
 const last=dues[2],due=Date.parse(last.due_at)/1000;
@@ -32,7 +33,7 @@ if(!last.stripe_invoice_id){
  const bind=await db.from("website_installment_invoices").update({stripe_invoice_id:inv.id}).eq("plan_id",plan).eq("installment_number",3).is("paid_at",null).is("stripe_invoice_id",null).select("plan_id").single();
  if(bind.error)throw Error("Reservation failed");
 }
-const {data:r}=await db.from("website_installment_price_registry").select("*").eq("package_key",p.package_key).eq("livemode",false).single();
+const {data:r}=await db.from("website_installment_price_registry").select("*").eq("package_key",p.package_key).eq("livemode",LIVE_MODE).single();
 if(!r||r.total_cents!==p.total_cents)throw Error("Invalid package");
 if(inv.status==="draft"&&inv.lines.data.length===0)await stripe("/invoiceitems",{customer:s.customer,invoice:inv.id,"price_data[currency]":"cad","price_data[product]":r.stripe_product_id,"price_data[unit_amount]":String(last.expected_cents),"period[start]":String(due),"period[end]":String(s.phases[1].end_date),quantity:"1",description:"Final installment 3 of 3"},keyBase+"-line");
 const check=await stripe("/invoices/"+inv.id);

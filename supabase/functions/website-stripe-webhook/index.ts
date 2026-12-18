@@ -624,6 +624,11 @@ Deno.serve(async (request) => {
       return reply("Invalid live Stripe event", 400);
     }
 
+    // Installment sessions are fulfilled by website-installment-webhook (separate endpoint).
+    if ((event as any).data?.object?.metadata?.neo_installment_plan_id) {
+      return reply("Installment event handled separately", 200);
+    }
+
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded":

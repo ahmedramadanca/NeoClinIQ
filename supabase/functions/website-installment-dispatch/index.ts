@@ -1,18 +1,20 @@
 import {createClient} from "npm:@supabase/supabase-js@2.89.0";
 const URL=Deno.env.get("SUPABASE_URL")||"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"",stripeKey=Deno.env.get("STRIPE_SECRET_KEY")||"",resend=Deno.env.get("RESEND_API_KEY")||"";
-const stage=URL==="https://aflbijopgdiewczhtvzf.supabase.co"&&/^(sk|rk)_test_/.test(stripeKey);
+const TEST_MODE=URL==="https://aflbijopgdiewczhtvzf.supabase.co"&&/^(sk|rk)_test_/.test(stripeKey);
+const LIVE_MODE=URL==="https://uxnqoglkqptnslsdowxn.supabase.co"&&/^(sk|rk)_live_/.test(stripeKey);
+const LIVEMODE=LIVE_MODE;
 const sender=Deno.env.get("NEOCLINIQ_EMAIL_FROM")||"NeoClinIQ <support@auth.maplecanadaramadan.ca>";
 const names:Record<string,string>={simulator:"MCQ Simulator",executive:"MCQ Executive",ultra:"MCQ Ultra",ultimate:"MCQ Ultimate",osce:"OSCE Tutor"};
 const money=(x:number)=>"CAD "+(x/100).toFixed(2);
 const date=(x:number)=>new Intl.DateTimeFormat("en-CA",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Toronto"}).format(new Date(x))+" Eastern time";
 async function stripe(path:string,post=false,idempotency?:string){
  const resp=await fetch("https://api.stripe.com/v1"+path,{method:post?"POST":"GET",headers:{Authorization:"Bearer "+stripeKey,"Stripe-Version":"2026-11-18.endive",...(post?{"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":idempotency||""}:{})},body:post?new URLSearchParams({off_session:"true"}):undefined,signal:AbortSignal.timeout(15000)});
- const data=await resp.json();if(data.livemode===true)throw Error("Live response rejected");
+ const data=await resp.json();if(data.livemode!==undefined&&data.livemode!==LIVEMODE)throw Error("Wrong-mode response rejected");
  return {ok:resp.ok,data};
 }
 Deno.serve(async req=>{
  if(req.method!=="POST")return Response.json({error:"Method not allowed"},{status:405});
- if(!stage||!service||req.headers.get("Authorization")!=="Bearer "+service)return Response.json({error:"Unauthorized"},{status:401});
+ if((!TEST_MODE&&!LIVE_MODE)||!service||req.headers.get("Authorization")!=="Bearer "+(Deno.env.get("INSTALLMENT_DISPATCH_SECRET")||service))return Response.json({error:"Unauthorized"},{status:401});
  const db=createClient(URL,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const queued=await db.rpc("website_installment_queue_due");if(queued.error)return Response.json({error:"Queue unavailable"},{status:503});
  const jobs=await db.rpc("website_installment_claim_actions",{p_limit:20});if(jobs.error)return Response.json({error:"Claim failed"},{status:503});
@@ -29,7 +31,8 @@ Deno.serve(async req=>{
  const settings=await db.from("website_installment_settings").select("grace_hours").eq("singleton",true).single();
  if(p.error||i.error||settings.error)throw Error("Missing ledger");
  const user=await db.auth.admin.getUserById(p.data.user_id);
- if(user.error||user.data.user.app_metadata?.installment_qa!==true||!user.data.user.email?.startsWith("installment-hosted-qa-"))throw Error("Non-QA user excluded");
+ if(user.error||!user.data.user.email||!user.data.user.email_confirmed_at)throw Error("No confirmed recipient");
+ if(TEST_MODE&&(user.data.user.app_metadata?.installment_qa!==true||!user.data.user.email.startsWith("installment-hosted-qa-")))throw Error("Non-QA user excluded");
  const due=Date.parse(i.data.due_at),deadline=due+settings.data.grace_hours*3600000,packageName=names[p.data.package_key];
  if(j.kind==="retry"){
    if(!/^in_[A-Za-z0-9]+$/.test(i.data.stripe_invoice_id||""))throw Error("Missing invoice");
@@ -53,7 +56,7 @@ Deno.serve(async req=>{
  completed:["All three installments paid","Your "+packageName+" balance is paid in full. No further installment charges are scheduled. Your original access period remains unchanged."]
  };
  const m=messages[j.kind];if(!m)throw Error("Unexpected action");
- const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"neo-installment:"+j.plan_id+":"+j.installment_number+":"+j.kind},body:JSON.stringify({from:sender,to:["delivered@resend.dev"],subject:"[SANDBOX] NeoClinIQ | "+m[0],text:m[1]+"\nOpen your learning dashboard: https://neocliniq.maplecanadaramadan.ca/learning.html"})});
+ const sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+resend,"Content-Type":"application/json","Idempotency-Key":"neo-installment:"+j.plan_id+":"+j.installment_number+":"+j.kind},body:JSON.stringify({from:sender,to:[TEST_MODE?"delivered@resend.dev":user.data.user.email],subject:(TEST_MODE?"[SANDBOX] ":"")+"NeoClinIQ | "+m[0],text:m[1]+"\nOpen your learning dashboard: https://neocliniq.maplecanadaramadan.ca/learning.html"})});
  const mail=await sent.json();if(!sent.ok||!mail.id)throw Error("Resend rejected "+sent.status);
  const done=await db.from("website_installment_notification_outbox").update({sent_at:new Date().toISOString(),provider_message_id:mail.id,claimed_at:null,last_error:null}).eq("plan_id",j.plan_id).eq("installment_number",j.installment_number).eq("kind",j.kind).eq("attempts",j.attempts);
  if(done.error)throw Error("Completion failed");
