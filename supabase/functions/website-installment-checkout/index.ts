@@ -7,7 +7,7 @@ const json=(body:unknown,status=200)=>Response.json(body,{status,headers:cors});
 const stage=URL==="https://aflbijopgdiewczhtvzf.supabase.co"&&/^(sk|rk)_test_/.test(key);
 async function stripe(path:string,fields?:Record<string,string>,ik?:string){
  const resp=await fetch("https://api.stripe.com/v1"+path,{method:fields?"POST":"GET",headers:{Authorization:"Bearer "+key,"Stripe-Version":"2026-11-18.endive",...(fields?{"Content-Type":"application/x-www-form-urlencoded"}:{}),...(ik?{"Idempotency-Key":ik}:{})},body:fields?new URLSearchParams(fields):undefined,signal:AbortSignal.timeout(15000)});
- const result=await resp.json();if(!resp.ok||result.livemode===true)throw Error("Stripe request rejected");return result;
+ const result=await resp.json();if(!resp.ok||result.livemode===true)throw Error("Stripe request rejected: "+String(result.error?.code||result.error?.type||resp.status)+" "+String(result.error?.param||"")+" "+String(result.error?.message||"").slice(0,200));return result;
 }
 Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
@@ -33,20 +33,22 @@ Deno.serve(async req=>{
  const reserve=await db.rpc("website_installment_reserve",{p_user:data.user.id,p_package:args.package_key});
  if(reserve.error||!reserve.data)return json({error:"Existing enrollment or checkout; contact support if already charged"},409);
  const plan=reserve.data;
+ const consent=await db.from("website_installment_plans").update({consent_at:new Date().toISOString(),consent_version:"neo-three-months-v1",quoted_grace_hours:settings.data.grace_hours}).eq("id",plan).eq("plan_status","pending").select("id").single();
+ if(consent.error)return json({error:"Could not store payment consent"},503);
  try{
  const metadata={neo_installment_plan_id:plan,neo_installment_package:args.package_key,neo_installment_owner:data.user.id};
- const fields:Record<string,string>={mode:"payment",customer_creation:"always",client_reference_id:data.user.id,"payment_method_types[0]":"card","payment_intent_data[setup_future_usage]":"off_session","line_items[0][price_data][currency]":"cad","line_items[0][price_data][product]":r.stripe_product_id,"line_items[0][price_data][unit_amount]":String(amount),"line_items[0][quantity]":"1",success_url:SITE+"/learning.html?installment_session={CHECKOUT_SESSION_ID}",cancel_url:SITE+"/learning.html?installment_cancelled=1","consent_collection[terms_of_service]":"required","custom_text[submit][message]":"Three monthly payments, no interest. After the first payment, two automatic monthly payments follow. Access is suspended after the disclosed grace period for unpaid installments."};
+ const fields:Record<string,string>={mode:"payment",customer_creation:"always",customer_email:data.user.email||"",client_reference_id:data.user.id,"allowed_payment_method_types[0]":"card","payment_intent_data[setup_future_usage]":"off_session","line_items[0][price_data][currency]":"cad","line_items[0][price_data][product]":r.stripe_product_id,"line_items[0][price_data][unit_amount]":String(amount),"line_items[0][quantity]":"1",success_url:SITE+"/learning.html?installment_session={CHECKOUT_SESSION_ID}",cancel_url:SITE+"/learning.html?installment_cancelled=1","custom_text[submit][message]":"Three interest-free payments. Today: CAD "+(amount/100).toFixed(2)+". Next month: CAD "+(amount/100).toFixed(2)+". Final month: CAD "+((r.total_cents-2*amount)/100).toFixed(2)+". Automatic payments stop after the third payment. Access pauses after "+settings.data.grace_hours+" hours overdue."};
  for(const [k,v] of Object.entries(metadata)){fields["metadata["+k+"]"]=v;fields["payment_intent_data[metadata]["+k+"]"]=v;}
  const s=await stripe("/checkout/sessions",fields,"neo-installment-checkout:"+plan);
  if(s.mode!=="payment"||s.livemode!==false||s.amount_total!==amount||!/^cs_test_[A-Za-z0-9]+$/.test(s.id)||!s.url?.startsWith("https://checkout.stripe.com/"))throw Error("Unexpected session");
  const bind=await db.from("website_installment_plans").update({stripe_checkout_session_id:s.id}).eq("id",plan).eq("plan_status","pending").is("stripe_checkout_session_id",null).select("id").single();
  if(bind.error)throw Error("Session bind failed");
  return json({checkout_url:s.url,plan_id:plan,environment:"staging"});
- }catch{
+ }catch(err){
  // A network timeout may hide an already-created Checkout session. Preserve the
  // reservation for manual reconciliation; never attempt another charge blindly.
  await db.from("website_installment_plans").update({plan_status:"needs_review"}).eq("id",plan).eq("plan_status","pending");
- return json({error:"Checkout could not be established; contact support before trying again"},503);
+ return json({error:"Checkout could not be established; contact support before trying again",staging_diagnostic:String(err).slice(0,300)},503);
  }
  }catch{return json({error:"Checkout unavailable"},503)}
 });
