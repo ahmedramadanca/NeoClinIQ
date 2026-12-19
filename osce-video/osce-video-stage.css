@@ -1,0 +1,17 @@
+/* NeoClinIQ OSCE SI Tutor — video stage presentation layer (zero-new-payment loops).
+   Presentation only: case engine, entitlements, hidden info, curveball and scoring untouched. */
+.osce-video-stage{position:relative;border-radius:16px;overflow:hidden;background:#06231f;aspect-ratio:9/14;max-height:600px;max-width:386px;margin:10px auto;width:100%}
+.osce-video-stage video{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.osce-video-stage .ovs-logo{position:absolute;top:10px;left:10px;width:104px;max-width:28%;height:auto;filter:drop-shadow(0 1px 6px rgba(255,255,255,.85)) drop-shadow(0 2px 8px rgba(0,0,0,.35));pointer-events:none}
+.osce-video-stage .ovs-banner{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(90deg,#043d2b,#065f46);color:#fff;text-align:center;padding:7px 10px;font-weight:800;letter-spacing:.02em;font-size:15px}
+.osce-video-stage .ovs-banner small{display:block;font-weight:600;font-size:11px;color:#a7f3d0;letter-spacing:.08em;text-transform:uppercase}
+.osce-video-stage .ovs-channel{position:absolute;top:10px;right:10px;background:rgba(4,61,43,.88);color:#d1fae5;border:1px solid #34d39966;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700;max-width:55%;text-align:right}
+.osce-video-stage .ovs-state{position:absolute;right:10px;bottom:12px;display:inline-flex;align-items:center;gap:7px;background:rgba(6,35,31,.85);color:#ecfdf5;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:700}
+.osce-video-stage .ovs-state i{width:9px;height:9px;border-radius:50%;background:#34d399;display:inline-block}
+.osce-video-stage[data-state="speaking"] .ovs-state i{background:#f87171;animation:ovsPulse 1s infinite}
+.osce-video-stage[data-state="thinking"] video{filter:brightness(.72) saturate(.85)}
+.osce-video-stage[data-state="thinking"] .ovs-state i{background:#fbbf24;animation:ovsPulse .7s infinite}
+.osce-video-stage[data-state="listening"] .ovs-state i{background:#38bdf8}
+@keyframes ovsPulse{50%{opacity:.35}}
+@media(max-width:640px){.osce-video-stage{aspect-ratio:4/5;max-height:none}.osce-video-stage .ovs-logo{width:84px}.osce-video-stage .ovs-banner{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.osce-video-stage .ovs-state i{animation:none}}
