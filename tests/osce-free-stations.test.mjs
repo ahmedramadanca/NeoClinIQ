@@ -13,7 +13,11 @@ globalThis.fetch=async()=>new Response(new Uint8Array([0]));
 await import(pathToFileURL(root+"/mock.mts").href);
 async function run(body){const r=await handler(new Request("https://x.invalid",{method:"POST",headers:{Authorization:"Bearer t"},body:JSON.stringify(body)}));return[r.status,await r.json()]}
 const criteria=["minor_ailments","otc_recommendations","natural_product_inquiries","rx_dispensary","rx_counselling","healthcare_provider_inquiries","rx_patient_inquiries","rx_validation","referral_scope"];
-const ids=new Set();for(const criterion of criteria){const[code,d]=await run({mode:"free",criterion});assert.equal(code,200,criterion);assert.ok(d.caseId);ids.add(d.caseId);assert.equal((await run({mode:"describe",caseId:d.caseId}))[0],200)}
+const ids=new Set();const womanChannels=new Set(["otc_recommendations","natural_product_inquiries","rx_dispensary","rx_validation"]);
+for(const criterion of criteria){const[code,d]=await run({mode:"free",criterion});assert.equal(code,200,criterion);assert.ok(d.caseId);ids.add(d.caseId);assert.equal((await run({mode:"describe",caseId:d.caseId}))[0],200);
+const[,started]=await run({mode:"start",caseId:d.caseId});const[enterCode,entered]=await run({mode:"enter",caseId:d.caseId,startedAt:started.startedAt});assert.equal(enterCode,200,criterion+" enter");
+// Voice gender must match card persona (woman=nova, man=onyx) even though mock profiles are mostly woman/40.
+assert.equal(entered.voice,womanChannels.has(criterion)?"nova":"onyx",criterion+" voice matches persona gender");}
 assert.equal(ids.size,9);assert.ok(ids.has("NC-OSCE-009-1"),"demographic match preferred for minor_ailments");
 assert.equal((await run({mode:"describe",caseId:"NC-OSCE-008-1"}))[0],403);
 console.log("Passed free OSCE: 9 criteria free for unpaid signed-in user, non-free case still 403.");

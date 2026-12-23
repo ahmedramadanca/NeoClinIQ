@@ -213,8 +213,15 @@ const PEBC_BLUEPRINT={
     professionalism:"Professionalism"
   }
 };
-function voiceFor(station:any,caseId:string){
-  const gender=cap(station.gender,50).toLowerCase();
+async function freePersonaFor(caseId:string){
+  try{const free=await freeStations();for(const [criterion,id] of free)if(id===caseId)return FREE_PERSONAS[criterion];}catch{}
+  return null;
+}
+async function voiceFor(station:any,caseId:string){
+  // Free stations: voice gender MUST match the outside card / inside picture persona,
+  // even if the underlying case profile demographics differ.
+  const persona=await freePersonaFor(caseId);
+  const gender=persona?persona.gender:cap(station.gender,50).toLowerCase();
   if(/woman|female|girl|mother|daughter/.test(gender)) return "nova";
   if(/man|male|boy|father|son/.test(gender)) return "onyx";
   return [...caseId].reduce((n,ch)=>n+ch.charCodeAt(0),0)%2===0?"nova":"onyx";
@@ -225,15 +232,15 @@ function encodeBase64(bytes:Uint8Array){
   return btoa(binary);
 }
 async function spokenAudio(station:any,caseId:string,text:string){
-  const voice=voiceFor(station,caseId),providerKey=Deno.env.get("OPENAI_API_KEY");
+  const voice=await voiceFor(station,caseId),providerKey=Deno.env.get("OPENAI_API_KEY");
   if(!providerKey||!text) return {audio:null,voice,voiceDisclosure:"AI-generated voice"};
   try{
     const speech=await fetch("https://api.openai.com/v1/audio/speech",{
       method:"POST",signal:AbortSignal.timeout(8000),headers:{"Authorization":"Bearer "+providerKey,"Content-Type":"application/json"},
       body:JSON.stringify({model:"gpt-4o-mini-tts",voice,input:cap(text,3500),response_format:"mp3",
-        instructions:station.role==="prescriber"?
+        instructions:(await freePersonaFor(caseId))?`Speak naturally as a ${voice==="nova"?"woman":"man"} aged about ${(await freePersonaFor(caseId))!.age} in a Canadian pharmacy OSCE. Warm, conversational and realistic; do not narrate.`:(station.role==="prescriber"?
           "Speak naturally as a Canadian healthcare professional in a pharmacy OSCE. Calm, concise and conversational; do not narrate.":
-          "Speak naturally as a standardized patient in a Canadian pharmacy OSCE. Warm, conversational and realistic; do not narrate."})
+          "Speak naturally as a standardized patient in a Canadian pharmacy OSCE. Warm, conversational and realistic; do not narrate.")})
     });
     if(!speech.ok){console.error("Mapped TTS unavailable",speech.status);return {audio:null,voice,voiceDisclosure:"AI-generated voice"}}
     return {audio:encodeBase64(new Uint8Array(await speech.arrayBuffer())),voice,voiceDisclosure:"AI-generated voice"};

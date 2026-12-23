@@ -300,9 +300,12 @@ function speakMappedLocally(line){
  try{
   const synth=window.speechSynthesis;
   const voices=synth?.getVoices().filter(v=>v.localService===true&&/^en\b/i.test(v.lang))||[];
-  const voice=voices.find(v=>/^en-CA$/i.test(v.lang))||voices[0];
+  const freeGender={minor_ailments:"man",otc_recommendations:"woman",natural_product_inquiries:"woman",rx_dispensary:"woman",rx_counselling:"man",healthcare_provider_inquiries:"man",rx_patient_inquiries:"man",rx_validation:"woman",referral_scope:"man"}[new URLSearchParams(location.search).get("free")];
+  const femaleNames=/zira|samantha|karen|moira|fiona|tessa|veena|female|woman|aria|jenny|sara/i,maleNames=/david|daniel|alex|fred|male|man|guy|christopher|eric/i;
+  const gendered=freeGender==="woman"?voices.find(v=>femaleNames.test(v.name)):freeGender==="man"?voices.find(v=>maleNames.test(v.name)):null;
+  const voice=gendered||voices.find(v=>/^en-CA$/i.test(v.lang))||voices[0];
   if(!voice||!window.SpeechSynthesisUtterance){status.textContent="Read the response and enter your next statement.";continueListening();return}
-  const message=new window.SpeechSynthesisUtterance(line);message.voice=voice;message.lang=voice.lang;
+  const message=new window.SpeechSynthesisUtterance(line);message.voice=voice;message.lang=voice.lang;if(freeGender)message.pitch=freeGender==="woman"?1.1:0.85;
   message.onend=continueListening;message.onerror=continueListening;
   synth.cancel();synth.speak(message);status.textContent="AI roleplay · local browser voice fallback.";
  }catch{status.textContent="Read the response and enter your next statement.";continueListening()}
