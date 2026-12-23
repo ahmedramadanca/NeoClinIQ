@@ -46,21 +46,67 @@ function criterionFor(caseKey:string, stationType:string){
   }
   return "";
 }
+// Card persona per free channel: free case selection prefers matching demographics
+// so the inside patient matches the outside card character.
+const FREE_PERSONAS:Record<string,{id:string,age:number,gender:string}> = {
+  minor_ailments:{id:"youngman24",age:24,gender:"man"},
+  otc_recommendations:{id:"sara34",age:34,gender:"woman"},
+  natural_product_inquiries:{id:"margaret72",age:72,gender:"woman"},
+  rx_dispensary:{id:"caregiver38",age:38,gender:"woman"},
+  rx_counselling:{id:"mike58",age:58,gender:"man"},
+  healthcare_provider_inquiries:{id:"drlee45",age:45,gender:"man"},
+  rx_patient_inquiries:{id:"olderman78",age:78,gender:"man"},
+  rx_validation:{id:"pharmwoman40",age:40,gender:"woman"},
+  referral_scope:{id:"malenurse36",age:36,gender:"man"},
+};
+function genderOf(value:unknown){
+  const g=String(value||"").toLowerCase();
+  if(/woman|female|girl|mother|daughter/.test(g)) return "woman";
+  if(/man|male|boy|father|son/.test(g)) return "man";
+  return "";
+}
+async function fetchAllRows(table:string,cols:string){
+  const rows:any[]=[];
+  for(let start=0;start<3000;start+=500){
+    const {data,error}=await db.from(table).select(cols).order("case_key").range(start,start+499);
+    if(error) throw Error("Free stations unavailable");
+    const batch=Array.isArray(data)?data:(data?[data]:[]);
+    rows.push(...batch); if(batch.length<500) break;
+  }
+  return rows;
+}
 let freeCache:{at:number,map:Map<string,string>}|null=null;
 async function freeStations(){
   if(freeCache && Date.now()-freeCache.at<10*60_000) return freeCache.map;
-  const rows:any[]=[];
-  for(let start=0;start<3000;start+=500){
-    const {data,error}=await db.from("osce_generated_cases").select("case_key,station_type").order("case_key").range(start,start+499);
-    if(error) throw Error("Free stations unavailable");
-    rows.push(...(data||[])); if((data||[]).length<500) break;
-  }
-  const map=new Map<string,string>();
+  const [rows,profiles]=await Promise.all([
+    fetchAllRows("osce_generated_cases","case_key,station_type"),
+    fetchAllRows("osce_case_clinical_profiles","case_key,patient_identity").catch(()=>[] as any[]),
+  ]);
+  const identity=new Map<string,any>(profiles.map((r:any)=>[r.case_key,r.patient_identity||{}]));
+  const candidates=new Map<string,{caseKey:string,score:number}[]>();
   for(const row of rows){
     const criterion=criterionFor(row.case_key,row.station_type);
-    if(!criterion||map.has(criterion)) continue;
-    if(await approvedStation(row.case_key)) map.set(criterion,row.case_key);
-    if(map.size===FREE_CRITERIA.length) break;
+    if(!criterion) continue;
+    const persona=FREE_PERSONAS[criterion];
+    const who=identity.get(row.case_key)||{};
+    const age=Number(who.age);
+    // Lower is better: gender match dominates, then closest age; unknown demographics last.
+    let score=5000;
+    if(genderOf(who.gender)===persona.gender) score-=4000;
+    else if(genderOf(who.gender)) score+=4000;
+    if(Number.isFinite(age)) score+=Math.abs(age-persona.age)*10;
+    else score+=2000;
+    const list=candidates.get(criterion)||[];
+    list.push({caseKey:row.case_key,score});
+    candidates.set(criterion,list);
+  }
+  const map=new Map<string,string>();
+  for(const criterion of FREE_CRITERIA){
+    const list=(candidates.get(criterion)||[]).sort((a,b)=>a.score-b.score||a.caseKey.localeCompare(b.caseKey));
+    for(const cand of list){
+      if([...map.values()].includes(cand.caseKey)) continue;
+      if(await approvedStation(cand.caseKey)){ map.set(criterion,cand.caseKey); break; }
+    }
   }
   if(map.size!==FREE_CRITERIA.length) throw Error("Free stations unavailable");
   freeCache={at:Date.now(),map}; return map;
@@ -331,7 +377,7 @@ Deno.serve(async (req:Request) => {
       const caseId=(await freeStations()).get(criterion)!;
       const station=await approvedStation(caseId);
       if(!station) return response({error:"Free station unavailable"},409);
-      return response({free:true,criterion,caseId,playable:true,doorNote:station.door,...practiceMeta(station)});
+      return response({free:true,criterion,caseId,playable:true,doorNote:station.door,persona:FREE_PERSONAS[criterion]?.id,profile:{name:station.name,age:station.age,gender:station.gender,role:station.role},...practiceMeta(station)});
     }
     const caseId=body?.caseId;
     if(!validActions.has(mode) || typeof caseId!=="string" || !legacyFreeId.test(caseId))

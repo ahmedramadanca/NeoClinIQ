@@ -71,7 +71,9 @@
     else { video.playbackRate = 0.4; video.play().catch(function(){}); }
   }
   function refreshPersona() {
-    var criterion = ($("osce-criterion") || {}).value || "rx_counselling";
+    var freeCriterion = new URLSearchParams(location.search).get("free");
+    var criterion = (freeCriterion && CHANNELS[freeCriterion]) ? freeCriterion
+      : (($("osce-criterion") || {}).value || "rx_counselling");
     var ch = CHANNELS[criterion] || CHANNELS.rx_counselling;
     channelEl.textContent = ch.label;
     var nameText = ($("live-name") || {}).textContent || "";
@@ -84,8 +86,11 @@
       : /pharmacist/.test(roleText) ? "pharmacist"
       : /nurse/.test(roleText) ? "nurse"
       : /caregiver/.test(roleText) ? "caregiver" : "patient");
-    // channel default persona wins until a real station profile (name+age) is loaded
-    var persona = age ? pickPersona(criterion, role, gender, age)
+    // Free stations: lock inside character to the outside card persona for that channel.
+    // Otherwise channel default wins until a real station profile (name+age) is loaded.
+    var persona = (freeCriterion && CHANNELS[freeCriterion])
+      ? PERSONAS.filter(function (p) { return p.id === ch.persona; })[0]
+      : age ? pickPersona(criterion, role, gender, age)
                       : PERSONAS.filter(function (p) { return p.id === ch.persona; })[0];
     if (persona && persona.id !== currentId) {
       currentId = persona.id;
