@@ -65,6 +65,13 @@ async function freeStations(){
   if(map.size!==FREE_CRITERIA.length) throw Error("Free stations unavailable");
   freeCache={at:Date.now(),map}; return map;
 }
+const anonHits=new Map<string,{at:number,n:number}>();
+function anonRateOk(req:Request){
+  const ip=(req.headers.get("x-forwarded-for")||"unknown").split(",")[0].trim();
+  const now=Date.now(),hit=anonHits.get(ip);
+  if(!hit||now-hit.at>60_000){anonHits.set(ip,{at:now,n:1});return true}
+  return ++hit.n<=60;
+}
 async function accessAllowed(userId:string,caseId:string){
   if(await entitled(userId)) return true;
   try{const free=await freeStations();return [...free.values()].includes(caseId);}catch{return false;}
@@ -315,6 +322,7 @@ Deno.serve(async (req:Request) => {
     if(!token) return response({error:"Sign in required"},401);
     const {data:{user},error:authError}=await auth.auth.getUser(token);
     if(authError || !user) return response({error:"Sign in required"},401);
+    if(user.is_anonymous && !anonRateOk(req)) return response({error:"Too many requests. Please wait a minute."},429);
     const body=await req.json().catch(()=>({}));
     const mode=body?.mode;
     if(mode==="free"){
