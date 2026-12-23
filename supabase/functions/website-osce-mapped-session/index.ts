@@ -22,7 +22,7 @@ function shiftEncounterStart(enteredAt: string, pauseStartedAt: string, now = Da
   return new Date(Date.parse(enteredAt) + pauseMs).toISOString();
 }
 const legacyFreeId = /^NC-OSCE-(?:SRC-)?[0-9]{3}-[0-9]{1,2}$/;
-const validActions = new Set(["describe","start","enter","reply","curve","references","assess","end"]);
+const validActions = new Set(["describe","start","enter","reply","curve","references","assess","end","free"]);
 const PRACTICE_NOTICE = "AI roleplay with an AI-generated voice for practice. Source verification may be pending and the post-station assessment is formative.";
 const checkInfo = async (table: string, cols: string, caseId: string) => {
   const {data,error} = await db.from(table).select(cols).eq("case_key",caseId).maybeSingle();
@@ -36,6 +36,39 @@ async function entitled(userId:string) {
   return data?.some((x:any)=>Number.isFinite(Date.parse(x.expires_at)) && ageOf(x.expires_at)<0) === true;
 }
 
+const FREE_CRITERIA = ["minor_ailments","otc_recommendations","natural_product_inquiries","rx_dispensary","rx_counselling","healthcare_provider_inquiries","rx_patient_inquiries","rx_validation","referral_scope"];
+function criterionFor(caseKey:string, stationType:string){
+  const direct:Record<string,string>={minor_ailment:"minor_ailments",otc_recommendation:"otc_recommendations",natural_health_product:"natural_product_inquiries",prescriber_consultation:"healthcare_provider_inquiries",new_rx_inquiry:"rx_patient_inquiries",physician_referral:"referral_scope"};
+  if(direct[stationType]) return direct[stationType];
+  if(stationType==="rx_dispensing_counselling"){
+    const nums=caseKey.match(/\d+/g)||["0"];
+    return ["rx_dispensary","rx_counselling","rx_validation"][nums.reduce((n,x)=>n+Number(x),0)%3];
+  }
+  return "";
+}
+let freeCache:{at:number,map:Map<string,string>}|null=null;
+async function freeStations(){
+  if(freeCache && Date.now()-freeCache.at<10*60_000) return freeCache.map;
+  const rows:any[]=[];
+  for(let start=0;start<3000;start+=500){
+    const {data,error}=await db.from("osce_generated_cases").select("case_key,station_type").order("case_key").range(start,start+499);
+    if(error) throw Error("Free stations unavailable");
+    rows.push(...(data||[])); if((data||[]).length<500) break;
+  }
+  const map=new Map<string,string>();
+  for(const row of rows){
+    const criterion=criterionFor(row.case_key,row.station_type);
+    if(!criterion||map.has(criterion)) continue;
+    if(await approvedStation(row.case_key)) map.set(criterion,row.case_key);
+    if(map.size===FREE_CRITERIA.length) break;
+  }
+  if(map.size!==FREE_CRITERIA.length) throw Error("Free stations unavailable");
+  freeCache={at:Date.now(),map}; return map;
+}
+async function accessAllowed(userId:string,caseId:string){
+  if(await entitled(userId)) return true;
+  try{const free=await freeStations();return [...free.values()].includes(caseId);}catch{return false;}
+}
 async function approvedStation(caseId: string) {
   const [ready, queue, generated, profile] = await Promise.all([
     checkInfo("osce_case_launch_readiness","launch_ready,clinical_review_status",caseId),
@@ -282,11 +315,20 @@ Deno.serve(async (req:Request) => {
     if(!token) return response({error:"Sign in required"},401);
     const {data:{user},error:authError}=await auth.auth.getUser(token);
     if(authError || !user) return response({error:"Sign in required"},401);
-    if(!await entitled(user.id)) return response({error:"Active OSCE subscription required"},403);
     const body=await req.json().catch(()=>({}));
-    const mode=body?.mode, caseId=body?.caseId;
+    const mode=body?.mode;
+    if(mode==="free"){
+      const criterion=typeof body?.criterion==="string"?body.criterion:"";
+      if(!FREE_CRITERIA.includes(criterion)) return response({error:"Invalid free station"},400);
+      const caseId=(await freeStations()).get(criterion)!;
+      const station=await approvedStation(caseId);
+      if(!station) return response({error:"Free station unavailable"},409);
+      return response({free:true,criterion,caseId,playable:true,doorNote:station.door,...practiceMeta(station)});
+    }
+    const caseId=body?.caseId;
     if(!validActions.has(mode) || typeof caseId!=="string" || !legacyFreeId.test(caseId))
       return response({error:"Invalid station operation"},400);
+    if(!await accessAllowed(user.id,caseId)) return response({error:"Active OSCE subscription required"},403);
     const station=await approvedStation(caseId);
     if(!station) return response({error:"Case is not published for this practice mode."},409);
     if(mode==="describe") return response({playable:true,caseId,doorNote:station.door,...practiceMeta(station)});
@@ -400,7 +442,7 @@ Deno.serve(async (req:Request) => {
         }catch{return response({error:"Conversation service unavailable. No response was saved; please retry."},502);}
         const answer=cap(payload?.choices?.[0]?.message?.content,900);
         if(!answer) return response({error:"No patient response was generated. Please retry."},502);
-        if(!await entitled(user.id)) return response({error:"Active OSCE subscription required"},403);
+        if(!await accessAllowed(user.id,caseId)) return response({error:"Active OSCE subscription required"},403);
         const current=await approvedStation(caseId);
         if(!current?.practice||current.publicationVersion!==station.publicationVersion)
           return response({error:"This case publication changed. Restart the station."},409);
