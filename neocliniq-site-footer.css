@@ -1,0 +1,8 @@
+/* Shared public-page footer. Links stay in the HTML; this file only styles them. */
+.nc-site-footer{background:#041b2d!important;color:#d7eef0!important;border-top:3px solid #087e89!important;padding:28px 20px 32px!important;text-align:center!important;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif!important}
+.nc-site-footer .nc-site-footer-inner{max-width:1040px;margin:0 auto}
+.nc-site-footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 16px;margin:0 0 12px}
+.nc-site-footer a{color:#b2f3e7!important;text-decoration:none!important;font-weight:650}
+.nc-site-footer a:hover,.nc-site-footer a:focus-visible{text-decoration:underline!important;color:#65f2d9!important}
+.nc-site-footer p{margin:8px 0 0;color:#d7eef0!important}
+.nc-breadcrumb a{color:inherit;text-decoration:underline;text-underline-offset:2px}
