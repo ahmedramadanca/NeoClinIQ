@@ -14,10 +14,14 @@ await import(pathToFileURL(root+"/mock.mts").href);
 async function run(body){const r=await handler(new Request("https://x.invalid",{method:"POST",headers:{Authorization:"Bearer t"},body:JSON.stringify(body)}));return[r.status,await r.json()]}
 const criteria=["minor_ailments","otc_recommendations","natural_product_inquiries","rx_dispensary","rx_counselling","healthcare_provider_inquiries","rx_patient_inquiries","rx_validation","referral_scope"];
 const ids=new Set();const womanChannels=new Set(["otc_recommendations","natural_product_inquiries","rx_dispensary","rx_validation"]);
+const personas={minor_ailments:["Alex",24,"Male"],otc_recommendations:["Sara",34,"Female"],natural_product_inquiries:["Margaret",72,"Female"],rx_dispensary:["Emily",38,"Female"],rx_counselling:["Mike",58,"Male"],healthcare_provider_inquiries:["Dr. Lee",45,"Male"],rx_patient_inquiries:["Samuel",78,"Male"],rx_validation:["Claire",40,"Female"],referral_scope:["Noah",36,"Male"]};
 for(const criterion of criteria){const[code,d]=await run({mode:"free",criterion});assert.equal(code,200,criterion);assert.ok(d.caseId);ids.add(d.caseId);assert.equal((await run({mode:"describe",caseId:d.caseId}))[0],200);
+assert.deepEqual([d.profile.name,d.profile.age,d.profile.gender],personas[criterion],criterion+" free profile matches card persona");
 const[,started]=await run({mode:"start",caseId:d.caseId});const[enterCode,entered]=await run({mode:"enter",caseId:d.caseId,startedAt:started.startedAt});assert.equal(enterCode,200,criterion+" enter");
 // Voice gender must match card persona (woman=nova, man=onyx) even though mock profiles are mostly woman/40.
-assert.equal(entered.voice,womanChannels.has(criterion)?"nova":"onyx",criterion+" voice matches persona gender");}
+assert.equal(entered.voice,womanChannels.has(criterion)?"nova":"onyx",criterion+" voice matches persona gender");
+assert.deepEqual([entered.profile.name,entered.profile.age,entered.profile.gender],personas[criterion],criterion+" inside name/age/gender matches outside card");
+if(entered.candidateChart)assert.deepEqual([entered.candidateChart.patient.name,entered.candidateChart.patient.age,entered.candidateChart.patient.gender],personas[criterion],criterion+" chart identity matches card");}
 assert.equal(ids.size,9);assert.ok(ids.has("NC-OSCE-009-1"),"demographic match preferred for minor_ailments");
 assert.equal((await run({mode:"describe",caseId:"NC-OSCE-008-1"}))[0],403);
 console.log("Passed free OSCE: 9 criteria free for unpaid signed-in user, non-free case still 403.");

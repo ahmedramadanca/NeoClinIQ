@@ -48,16 +48,16 @@ function criterionFor(caseKey:string, stationType:string){
 }
 // Card persona per free channel: free case selection prefers matching demographics
 // so the inside patient matches the outside card character.
-const FREE_PERSONAS:Record<string,{id:string,age:number,gender:string}> = {
-  minor_ailments:{id:"youngman24",age:24,gender:"man"},
-  otc_recommendations:{id:"sara34",age:34,gender:"woman"},
-  natural_product_inquiries:{id:"margaret72",age:72,gender:"woman"},
-  rx_dispensary:{id:"caregiver38",age:38,gender:"woman"},
-  rx_counselling:{id:"mike58",age:58,gender:"man"},
-  healthcare_provider_inquiries:{id:"drlee45",age:45,gender:"man"},
-  rx_patient_inquiries:{id:"olderman78",age:78,gender:"man"},
-  rx_validation:{id:"pharmwoman40",age:40,gender:"woman"},
-  referral_scope:{id:"malenurse36",age:36,gender:"man"},
+const FREE_PERSONAS:Record<string,{id:string,name:string,age:number,gender:string,role:string}> = {
+  minor_ailments:{id:"youngman24",name:"Alex",age:24,gender:"man",role:"patient"},
+  otc_recommendations:{id:"sara34",name:"Sara",age:34,gender:"woman",role:"patient"},
+  natural_product_inquiries:{id:"margaret72",name:"Margaret",age:72,gender:"woman",role:"patient"},
+  rx_dispensary:{id:"caregiver38",name:"Emily",age:38,gender:"woman",role:"caregiver"},
+  rx_counselling:{id:"mike58",name:"Mike",age:58,gender:"man",role:"patient"},
+  healthcare_provider_inquiries:{id:"drlee45",name:"Dr. Lee",age:45,gender:"man",role:"prescriber"},
+  rx_patient_inquiries:{id:"olderman78",name:"Samuel",age:78,gender:"man",role:"patient"},
+  rx_validation:{id:"pharmwoman40",name:"Claire",age:40,gender:"woman",role:"pharmacist"},
+  referral_scope:{id:"malenurse36",name:"Noah",age:36,gender:"man",role:"nurse"},
 };
 function genderOf(value:unknown){
   const g=String(value||"").toLowerCase();
@@ -92,6 +92,8 @@ async function freeStations(){
     const age=Number(who.age);
     // Lower is better: gender match dominates, then closest age; unknown demographics last.
     let score=5000;
+    const firstName=String(who.name||"").replace(/^(?:Mr|Ms|Mrs|Miss|Dr)\.?\s+/i,"").trim().split(/\s+/)[0]?.toLowerCase();
+    if(firstName && firstName===persona.name.replace(/^Dr\.\s+/i,"").toLowerCase()) score-=8000;
     if(genderOf(who.gender)===persona.gender) score-=4000;
     else if(genderOf(who.gender)) score+=4000;
     if(Number.isFinite(age)) score+=Math.abs(age-persona.age)*10;
@@ -216,6 +218,44 @@ const PEBC_BLUEPRINT={
 async function freePersonaFor(caseId:string){
   try{const free=await freeStations();for(const [criterion,id] of free)if(id===caseId)return FREE_PERSONAS[criterion];}catch{}
   return null;
+}
+function personaProfile(persona:any){
+  return {name:persona.name,age:persona.age,gender:persona.gender==="woman"?"Female":"Male",role:persona.role};
+}
+// Free stations: inside identity MUST equal outside card persona (name/age/gender/role),
+// even when the underlying authored case carries a different fictional identity.
+function withPersonaIdentity(station:any,persona:any){
+  if(!persona) return station;
+  const esc=(v:string)=>v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const full=String(station.name||"").trim();
+  const bare=full.replace(/^(?:Mr|Ms|Mrs|Miss|Dr)\.?\s+/i,"").trim();
+  const parts=bare.split(/\s+/).filter(Boolean);
+  const swap=(value:any):any=>{
+    if(typeof value==="string"){
+      let out=value;
+      if(full) out=out.replace(new RegExp(esc(full),"gi"),persona.name);
+      if(bare && bare!==full) out=out.replace(new RegExp(esc(bare),"gi"),persona.name);
+      for(const part of parts) if(part.length>2) out=out.replace(new RegExp("\\b"+esc(part)+"\\b","gi"),persona.name.replace(/^Dr\.\s+/i,""));
+      if(Number.isFinite(station.age) && station.age!==persona.age){
+        out=out.replace(new RegExp("\\b"+station.age+"(?=-year-old|\\s+years?\\s+old)","g"),String(persona.age));
+      }
+      return out;
+    }
+    if(Array.isArray(value)) return value.map(swap);
+    if(value&&typeof value==="object") return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,swap(v)]));
+    return value;
+  };
+  const profile=personaProfile(persona);
+  return {...station,name:profile.name,age:profile.age,gender:profile.gender,role:profile.role,
+    door:swap(station.door),opening:swap(station.opening),curve:swap(station.curve),
+    candidateChart:station.candidateChart?{...swap(station.candidateChart),patient:{name:profile.name,age:profile.age,gender:profile.gender}}:null,
+    actorFacts:{...swap(station.actorFacts),patient_identity:{...(station.actorFacts?.patient_identity||{}),name:profile.name,age:profile.age,gender:profile.gender}},
+    replyFor:(u:string,a:boolean)=>swap(station.replyFor(u,a))};
+}
+async function stationForCase(caseId:string){
+  const station=await approvedStation(caseId);
+  if(!station) return null;
+  return withPersonaIdentity(station,await freePersonaFor(caseId));
 }
 async function voiceFor(station:any,caseId:string){
   // Free stations: voice gender MUST match the outside card / inside picture persona,
@@ -382,15 +422,17 @@ Deno.serve(async (req:Request) => {
       const criterion=typeof body?.criterion==="string"?body.criterion:"";
       if(!FREE_CRITERIA.includes(criterion)) return response({error:"Invalid free station"},400);
       const caseId=(await freeStations()).get(criterion)!;
-      const station=await approvedStation(caseId);
-      if(!station) return response({error:"Free station unavailable"},409);
-      return response({free:true,criterion,caseId,playable:true,doorNote:station.door,persona:FREE_PERSONAS[criterion]?.id,profile:{name:station.name,age:station.age,gender:station.gender,role:station.role},...practiceMeta(station)});
+      const rawStation=await approvedStation(caseId);
+      if(!rawStation) return response({error:"Free station unavailable"},409);
+      const persona=FREE_PERSONAS[criterion];
+      const station=withPersonaIdentity(rawStation,persona);
+      return response({free:true,criterion,caseId,playable:true,doorNote:station.door,persona:persona?.id,profile:personaProfile(persona),...practiceMeta(station)});
     }
     const caseId=body?.caseId;
     if(!validActions.has(mode) || typeof caseId!=="string" || !legacyFreeId.test(caseId))
       return response({error:"Invalid station operation"},400);
     if(!await accessAllowed(user.id,caseId)) return response({error:"Active OSCE subscription required"},403);
-    const station=await approvedStation(caseId);
+    const station=await stationForCase(caseId);
     if(!station) return response({error:"Case is not published for this practice mode."},409);
     if(mode==="describe") return response({playable:true,caseId,doorNote:station.door,...practiceMeta(station)});
     if(mode==="start") {
